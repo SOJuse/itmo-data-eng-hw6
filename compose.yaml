@@ -1,0 +1,13 @@
+services:
+  spark:
+    build: .
+    image: dz6-lakehouse:local
+    working_dir: /work
+    environment:
+      CSV_PATH: /data/it_vacancies_2024.csv
+      WAREHOUSE: /work/warehouse
+      SPARK_DRIVER_MEMORY: 5g
+    volumes:
+      - ./:/work
+      - ${DATA_DIR:-../../../материалы/inzhdan/data}:/data:ro
+    mem_limit: 7g

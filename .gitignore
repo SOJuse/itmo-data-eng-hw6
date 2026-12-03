@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.pyc
+data/
+# каталог и таблицы целиком не коммитим: bronze весит сотни МБ, silver и gold лежат архивом в archive/
+warehouse/
+spark-warehouse/
+metastore_db/
+derby.log
