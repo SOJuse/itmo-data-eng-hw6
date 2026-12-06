@@ -2,6 +2,7 @@
 import time
 
 import pyarrow as pa
+import pyarrow.parquet as pq
 from pyarrow import csv
 
 from lakehouse.env import BRONZE, CSV_PATH, catalog, recreate
@@ -45,6 +46,10 @@ def main():
     files = [t.file for t in table.scan().plan_files()]
     print(f"data files: {len(files)}, formats: {sorted({f.file_format.name for f in files})}, "
           f"{sum(f.file_size_in_bytes for f in files) / 2**20:.0f} MiB on disk")
+    meta = pq.ParquetFile(files[0].file_path.removeprefix("file://")).metadata
+    codecs = {meta.row_group(g).column(c).compression
+              for g in range(meta.num_row_groups) for c in range(meta.num_columns)}
+    print(f"parquet codec: {sorted(codecs)}, row groups in first file: {meta.num_row_groups}")
     print(f"done in {time.perf_counter() - t0:.1f} s")
 
 
