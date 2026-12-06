@@ -1,17 +1,18 @@
 # ДЗ6 - Lakehouse на Apache Iceberg и PySpark, вариант 8 (Frontend)
 
-Ларкин Григорий, ИИИ-3-ИнжДан-1-5
+Ларкин Григорий, ИИИ-3-ИнжДан-1-5 (на портале 5-15)
 
-Отчёт: `report/DZ6_Larkin.pdf` (исходник `report/DZ6_Larkin.html`)
+Отчёт: `report/DZ6_Larkin.pdf` (исходник `report/DZ6_Larkin.html`, PDF собирается через Edge: `uv run --no-project python report/build.py report/DZ6_Larkin.html`)
 Каталог и таблицы silver и gold: `archive/lakehouse_silver_gold.zip`
 Журналы прогона 06.12.2026: `logs/`, сверка с ДЗ3 и качество данных: `results/`
 
 ## Запуск
 
-Нужен Docker и CSV вакансий `it_vacancies_2024.csv` (ссылка в чате курса)
+Нужен Docker и CSV вакансий `it_vacancies_2024.csv` (ссылка в чате курса): положить его в `./data/` или указать папку в `DATA_DIR`, compose монтирует её в контейнер как `/data`
 
 ```bash
-DATA_DIR=/путь/к/папке/с/csv bash scripts/run_all.sh
+bash scripts/run_all.sh                                # CSV в ./data/it_vacancies_2024.csv
+DATA_DIR=/путь/к/папке/с/csv bash scripts/run_all.sh  # или из другой папки
 ```
 
 Скрипт собирает образ, пересоздаёт `warehouse/` и по очереди запускает шаги, около 2 минут
@@ -49,7 +50,7 @@ docker compose run --rm spark python -m lakehouse.archive        # архив к
 
 | что | почему |
 |---|---|
-| bronze через PyArrow, а не Spark | шаг ничего не считает, PyArrow читает 850 МБ CSV за 4 с и отдаёт Arrow прямо в PyIceberg |
+| bronze через PyArrow, а не Spark | шаг ничего не считает, PyArrow читает 850 МБ CSV за 5-6 с и отдаёт Arrow прямо в PyIceberg |
 | Spark читает Parquet по плану PyIceberg | в базовом варианте с таблицами работает PyIceberg, а Spark только считает; delete-файлов нет, это проверяется |
 | запись из Spark через Arrow и PyIceberg | silver 6 707 строк и gold 197 тыс строк помещаются в память драйвера, отдельный коннектор не нужен |
 | правила варианта, навыков и зарплаты как в ДЗ3, границы зарплаты 15 тыс - 1 млн | версия `hw3` должна сверяться с ДЗ3 один к одному |

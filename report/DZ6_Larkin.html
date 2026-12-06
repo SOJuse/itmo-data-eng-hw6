@@ -25,10 +25,10 @@
 <body>
 
 <h1>ДЗ6 - Lakehouse на Apache Iceberg и PySpark</h1>
-<p class="meta">Ларкин Григорий, ИИИ-3-ИнжДан-1-5, вариант 8 - Программист, разработчик Frontend<br>
-Прогон 06.12.2026 16:46-16:48 одним <code>scripts/run_all.sh</code>, Windows 11, i5-10600KF (6 ядер / 12 потоков), 16 ГБ RAM, всё в одном контейнере Docker: Python 3.11, Java 17 (Temurin), PySpark 3.5.10 в режиме <code>local[*]</code>, PyIceberg 0.12.0, каталог SQLite, Iceberg Spark runtime 1.10.2 (только для усложнения), DuckDB 2.0.1 (только для эталона ДЗ3)<br>
+<p class="meta">Ларкин Григорий, ИИИ-3-ИнжДан-1-5 (на портале 5-15), вариант 8 - Программист, разработчик Frontend<br>
+Прогон 06.12.2026 16:55-16:58 одним <code>scripts/run_all.sh</code>, Windows 11, i5-10600KF (6 ядер / 12 потоков), 16 ГБ RAM, всё в одном контейнере Docker: Python 3.11, Java 17 (Temurin), PySpark 3.5.10 в режиме <code>local[*]</code>, PyIceberg 0.12.0, каталог SQLite, Iceberg Spark runtime 1.10.2 (только для усложнения), DuckDB 2.0.1 (только для эталона ДЗ3)<br>
 Код: <code>lakehouse/</code>, журналы: <code>logs/</code>, результаты сверки: <code>results/</code>, каталог и таблицы silver и gold: <code>archive/lakehouse_silver_gold.zip</code><br>
-Выдержки из логов дословные, пропущенные строки обозначены «...»<br>Время в метаданных PyIceberg - UTC, в Spark и заголовках логов - московское</p>
+Выдержки из логов дословные, пропущенные строки обозначены «...»<br>Время в метаданных PyIceberg и в строках log4j (<code>WARN ...</code>) - UTC, в выводе Spark SQL и заголовках логов - московское</p>
 
 <h2>0. Как устроено</h2>
 <table>
@@ -48,16 +48,16 @@
 <li>весь CSV вакансий без фильтров, 229 388 строк и все 23 колонки</li>
 <li>все колонки строкой: в <code>ConvertOptions</code> каждой колонке задан <code>pa.string()</code>, пустое поле остаётся пустой строкой - различать «пусто» и «нет значения» будет silver</li>
 <li>в описаниях есть переносы строк внутри кавычек, поэтому <code>newlines_in_values=True</code></li>
-<li>формат файлов задан явно <code>write.format.default = parquet</code>, PyIceberg разбил данные на 2 файла по ~100 МБ (zstd)</li>
-<li>загрузка не через Spark: этот шаг ничего не считает, а PyArrow читает 850 МБ CSV за 4 с и сразу отдаёт Arrow, который пишет PyIceberg</li>
+<li>формат файлов задан явно <code>write.format.default = parquet</code>, PyIceberg разбил данные на 2 файла по ~100 МБ, сжатие ZSTD (строка <code>parquet codec</code> в логе)</li>
+<li>загрузка не через Spark: этот шаг ничего не считает, а PyArrow читает 850 МБ CSV за 5-6 с и сразу отдаёт Arrow, который пишет PyIceberg</li>
 </ul>
 <pre>$ python -m lakehouse.bronze
-# 2026-12-06T16:46:30+03:00
+# 2026-12-06T16:55:46+03:00
 ...
-csv: /data/it_vacancies_2024.csv, 229388 rows, 23 columns, 823 MiB in memory, read 4.1 s
-appended to bronze.vacancies in 3.7 s
+csv: /data/it_vacancies_2024.csv, 229388 rows, 23 columns, 823 MiB in memory, read 5.5 s
+appended to bronze.vacancies in 3.3 s
 table location: file:///work/warehouse/bronze/vacancies
-snapshot 4968971344458068220: {'added-files-size': '208112572', 'added-data-files': '2', 'added-records': '229388', ...}
+snapshot 5165344574491921366: {'added-files-size': '208112572', 'added-data-files': '2', 'added-records': '229388', ...}
 schema:
    1 source           string
    2 vacancy_id       string
@@ -65,7 +65,8 @@ schema:
   21 key_skills       string
   22 description      string
   23 url              string
-data files: 2, formats: ['PARQUET'], 198 MiB on disk</pre>
+data files: 2, formats: ['PARQUET'], 198 MiB on disk
+parquet codec: ['ZSTD'], row groups in first file: 1</pre>
 
 <h2>2. Silver</h2>
 <h3>Шаги в PySpark</h3>
@@ -85,7 +86,7 @@ data files: 2, formats: ['PARQUET'], 198 MiB on disk</pre>
 <tr><td>1</td><td>обязательные поля: <code>vacancy_id</code>, <code>name</code>, <code>published_at</code> заполнены и разобрались в типы</td><td>битые строки CSV, сдвиг колонок: без id не связать с источником, без названия не определить вариант, без даты строка не попадёт в партицию</td><td>строка отбрасывается</td><td class="n">0</td></tr>
 <tr><td>2</td><td>уникальность <code>vacancy_id</code></td><td>дубль вакансии посчитает все её стеки дважды и сдвинет медианы</td><td>пайплайн падает</td><td class="n">0</td></tr>
 <tr><td>3</td><td>дата публикации не из будущего: не позже конца выгрузки (последний <code>snapshot_date</code> = 2024-09-15) и не позже дня запуска</td><td>перепутанные поля дат и битые форматы, которые дали бы чужие или пустые партиции</td><td>строка отбрасывается</td><td class="n">0</td></tr>
-<tr><td>4</td><td>валюта из справочника (RUR, USD, EUR, KZT, BYR, UZS, KGS)</td><td>мусор в поле валюты, новая валюта без курса</td><td>зарплата обнуляется</td><td class="n">0</td></tr>
+<tr><td>4</td><td>валюта из справочника (RUR, USD, EUR, KZT, BYR, UZS, KGS)</td><td>мусор в поле валюты, сдвиг колонок</td><td>только подсчёт: <code>salary_net</code> и так считается только для RUR</td><td class="n">0</td></tr>
 <tr><td>5</td><td>вилка не перевёрнута: <code>salary_from &lt;= salary_to</code></td><td>перепутанные границы у работодателя</td><td>только подсчёт: середина такой вилки всё равно разумна</td><td class="n">0</td></tr>
 <tr><td>6</td><td>зарплата на руки от 15 тыс до 1 млн</td><td>почасовая ставка, годовая сумма, лишний ноль</td><td>зарплата обнуляется, вакансия остаётся для частот</td><td class="n">6</td></tr>
 <tr><td>7</td><td>разбор навыков: элементы непустые, без <code>;</code>, без пробелов по краям и двойных, в нижнем регистре, без повторов</td><td>ошибка разбора, после которой «React» и «react » стали бы разными навыками</td><td>пайплайн падает</td><td class="n">0</td></tr>
@@ -94,9 +95,9 @@ data files: 2, formats: ['PARQUET'], 198 MiB on disk</pre>
 <p>Границы зарплаты 15 тыс - 1 млн взяты из ДЗ3, а не 10 тыс - 2 млн из примера в задании: иначе версия <code>hw3</code> разошлась бы с ДЗ3 по причине, которую я сам и создал</p>
 <p>Проверка 3 сначала сравнивала <code>published_at</code> с <code>snapshot_date</code> той же строки и отбросила 589 вакансий варианта<br>Разбор показал, что во всём CSV у 22 644 строк дата публикации позже даты снимка на 1-22 дня, а самая поздняя публикация 2024-09-14 - внутри окна выгрузки (строка <code>all IT vacancies ...</code> в логе ниже)<br><code>snapshot_date</code> - день, когда сборщик впервые увидел вакансию, а hh обновляет <code>published_at</code> при повторной публикации, то есть это норма, а не будущее<br>Правило поменял на границу выгрузки, а число таких строк печатается как <code>[INFO]</code></p>
 <pre>$ python -m lakehouse.silver
-# 2026-12-06T16:46:42+03:00
+# 2026-12-06T16:55:59+03:00
 ...
-bronze snapshot 4968971344458068220, 2 parquet files
+bronze snapshot 5165344574491921366, 2 parquet files
 bronze rows: 229388
 variant rows: 6707
 export window ends 2024-09-15
@@ -105,7 +106,7 @@ all IT vacancies with published_at &gt; snapshot_date: 22644, 1-22 days later, l
 [OK ] уникальность vacancy_id: 0 - пайплайн падает
 [INFO] published_at &gt; snapshot_date (повторная публикация): 589
 [OK ] дата публикации не из будущего: 0 - строка отбрасывается
-[OK ] валюта из справочника: 0 - зарплата обнуляется
+[OK ] валюта из справочника: 0 - только подсчёт, salary_net есть только у RUR
 [OK ] вилка salary_from &lt;= salary_to: 0 - только подсчёт, середина вилки остаётся
 [FIX] зарплата 15 тыс - 1 млн на руки: 6 - зарплата обнуляется, вакансия остаётся для частот
 [OK ] разбор навыков: 0 - пайплайн падает
@@ -137,9 +138,9 @@ silver.frontend_vacancies: spec [
 <li>витрина <code>gold.skill_stacks</code>: <code>k, stack, skill1, skill2, skill3, n_vacancies, n_salary, median_salary, min_n_rule</code></li>
 </ul>
 <pre>$ python -m lakehouse.gold_v1
-# 2026-12-06T16:47:09+03:00
+# 2026-12-06T16:56:26+03:00
 ...
-gold rule min_n=30: 196928 stacks in 8.6 s
+gold rule min_n=30: 196928 stacks in 8.3 s
 +---+------+------+-----------+
 |  k|stacks| sum_n|with_median|
 +---+------+------+-----------+
@@ -148,21 +149,22 @@ gold rule min_n=30: 196928 stacks in 8.6 s
 |  3|170910|434863|        509|
 +---+------+------+-----------+
 
-gold.skill_stacks: snapshot 7405680153090364346 (append, 196928 records), tag 'hw3' -&gt; 7405680153090364346</pre>
+gold.skill_stacks: snapshot 1685518693533203257 (append, 196928 records), tag 'hw3' -&gt; 1685518693533203257</pre>
 <p>Числа стеков и суммы частот те же, что в ДЗ3: 1 570 / 33 688, 24 448 / 132 706, 170 910 / 434 863 (<code>dz3/logs/03_duckdb.log</code>)<br>Версии присвоена метка Iceberg <code>hw3</code> (<code>manage_snapshots().create_tag</code>)</p>
 
 <h2 class="pb">4. Сверка с ДЗ3</h2>
+<p>Код и журналы ДЗ3: &lt;ссылка на репо ДЗ3&gt;, пути <code>dz3/...</code> ниже и в разделе 3 - файлы из этого репозитория</p>
 <p>Эталон - <code>lakehouse/hw3_reference.py</code>: SQL отбора варианта, разбора навыков и зарплаты из <code>dz3/hhmr/duck.py</code> и <code>dz3/hhmr/analysis.py</code> на DuckDB 2.0.1 той же версии, что в ДЗ3, по тому же CSV. Частоты считаются как <code>skills_k1 / pairs_k2 / triples_k3</code>, медианы - как <code>med1 / med2 / med3</code><br><code>reconcile.py</code> читает версию <code>hw3</code> по метке и сравнивает с эталоном <b>все</b> стеки, а не только топ-10</p>
 <pre>$ python -m lakehouse.hw3_reference
-# 2026-12-06T16:47:02+03:00
+# 2026-12-06T16:56:18+03:00
 ...
 duckdb 2.0.1: variant vacancies 6707, with skills 5044, with salary (RUR, net, 15k-1M) 2594
 k=1: 1570 stacks, sum n = 33688
 ...
 $ python -m lakehouse.reconcile
-# 2026-12-06T16:47:27+03:00
+# 2026-12-06T16:56:43+03:00
 ...
-gold.skill_stacks @ 'hw3' = snapshot 7405680153090364346
+gold.skill_stacks @ 'hw3' = snapshot 1685518693533203257
 
 k=1: spark 1570 stacks, hw3 1570 stacks, only spark 0, only hw3 0, differing n 0, n_salary 0, median 0
 ...
@@ -173,6 +175,7 @@ k=3: spark 170910 stacks, hw3 170910 stacks, only spark 0, only hw3 0, differing
 reconcile: all stacks match hw3</pre>
 
 <h3>Топ-10 по числу вакансий (медиана - при n_salary &gt;= 30)</h3>
+<p>В отчёте ДЗ3 для троек в <code>dz3/logs/07_analysis.log</code> стоял порог 25 зарплат, здесь для всех размеров стека взят порог 30 из задания, поэтому эталон тоже считает медианы троек от 30</p>
 <table>
 <tr><th>навык</th><th class="n">n ДЗ3</th><th class="n">n Spark</th><th class="n">медиана ДЗ3</th><th class="n">медиана Spark</th></tr>
 <tr><td>javascript</td><td class="n">3512</td><td class="n">3512</td><td class="n">130 000</td><td class="n">130 000</td></tr>
@@ -223,9 +226,9 @@ reconcile: all stacks match hw3</pre>
 <h2 class="pb">5. Новое правило и снапшоты</h2>
 <p>Порог медианы с 30 вакансий с зарплатой снижен до 10<br>Витрина пересчитана в PySpark и перезаписана <code>table.overwrite</code> - Iceberg записал новую версию, а старая осталась доступной по метке <code>hw3</code><br>Новой версии дана метка <code>rule10</code></p>
 <pre>$ python -m lakehouse.gold_v2
-# 2026-12-06T16:47:32+03:00
+# 2026-12-06T16:56:48+03:00
 ...
-gold rule min_n=10: 196928 stacks in 7.5 s
+gold rule min_n=10: 196928 stacks in 7.6 s
 +---+------+------+-----------+
 |  k|stacks| sum_n|with_median|
 +---+------+------+-----------+
@@ -237,21 +240,21 @@ gold rule min_n=10: 196928 stacks in 7.5 s
 
 ## history (metadata log of current snapshot)
         made_current_at         snapshot_id           parent_id  is_current_ancestor
-2026-12-06 13:47:26.453  7405680153090364346                None                 True
-2026-12-06 13:47:48.804 5053321950677035446  7405680153090364346                 True
-2026-12-06 13:47:48.904 2344537428020472500 5053321950677035446                 True
+2026-12-06 13:56:42.581 1685518693533203257                None                 True
+2026-12-06 13:57:05.143 4963428445524653629 1685518693533203257                 True
+2026-12-06 13:57:05.248  690964847406301273 4963428445524653629                 True
 
 ## snapshots
            committed_at         snapshot_id           parent_id operation                                                summary
-2026-12-06 13:47:26.453  7405680153090364346                None    append {'added-records': '196928', 'total-records': '196928'}
-2026-12-06 13:47:48.804 5053321950677035446  7405680153090364346    delete    {'deleted-records': '196928', 'total-records': '0'}
-2026-12-06 13:47:48.904 2344537428020472500 5053321950677035446    append {'added-records': '196928', 'total-records': '196928'}
+2026-12-06 13:56:42.581 1685518693533203257                None    append {'added-records': '196928', 'total-records': '196928'}
+2026-12-06 13:57:05.143 4963428445524653629 1685518693533203257    delete    {'deleted-records': '196928', 'total-records': '0'}
+2026-12-06 13:57:05.248  690964847406301273 4963428445524653629    append {'added-records': '196928', 'total-records': '196928'}
 
 ## refs
   name   type         snapshot_id
-  main BRANCH 2344537428020472500
-   hw3    TAG 7405680153090364346
-rule10    TAG 2344537428020472500
+  main BRANCH  690964847406301273
+   hw3    TAG 1685518693533203257
+rule10    TAG  690964847406301273
 
 hw3 rows 196928, rule min_n {30}; current rows 196928, rule min_n {10}
 medians: hw3 924, new 3897, appeared 2973, disappeared 0, changed value 0
@@ -260,7 +263,7 @@ medians: hw3 924, new 3897, appeared 2973, disappeared 0, changed value 0
  2   24448         343        1076
  3  170910         509        2685</pre>
 <ul>
-<li>снапшотов три: первая версия (<code>append</code>) и перезапись, которую PyIceberg делает двумя коммитами - удаление всех строк (<code>delete</code>) и запись новых (<code>append</code>)<br>Промежуточный пустой снапшот <code>5053321950677035446</code> - это «таблица после удаления», читать его смысла нет</li>
+<li>снапшотов три: первая версия (<code>append</code>) и перезапись, которую PyIceberg делает двумя коммитами - удаление всех строк (<code>delete</code>) и запись новых (<code>append</code>)<br>Промежуточный пустой снапшот <code>4963428445524653629</code> - это «таблица после удаления», читать его смысла нет</li>
 <li>метка <code>hw3</code> указывает на первый снапшот, ветка <code>main</code> и метка <code>rule10</code> - на последний</li>
 <li>прежняя версия прочитана по имени: <code>table.scan(snapshot_id=table.snapshot_by_name("hw3").snapshot_id)</code>, в ней правило 30, в текущей 10</li>
 </ul>
@@ -307,7 +310,7 @@ web application development           25        14       207500.0</pre>
 <li>обратное направление: Spark SQL создал таблицу <code>lake.gold.skill_stacks_sql</code> (<code>CREATE TABLE ... USING iceberg AS SELECT</code>), PyIceberg прочитал её из того же каталога</li>
 </ul>
 <pre>$ python -m lakehouse.sql_spark
-# 2026-12-06T16:47:50+03:00
+# 2026-12-06T16:57:06+03:00
 ...
 ## rows per layer
 SELECT 'bronze' AS layer, count(*) AS rows FROM lake.bronze.vacancies
@@ -326,9 +329,9 @@ SELECT 'bronze' AS layer, count(*) AS rows FROM lake.bronze.vacancies
 +-----------------------+-------------------+-------------------+---------+------+-------+
 |committed_at           |snapshot_id        |parent_id          |operation|added |deleted|
 +-----------------------+-------------------+-------------------+---------+------+-------+
-|2026-12-06 16:47:26.453|7405680153090364346|NULL               |append   |196928|NULL   |
-|2026-12-06 16:47:48.804|5053321950677035446|7405680153090364346|delete   |NULL  |196928 |
-|2026-12-06 16:47:48.904|2344537428020472500|5053321950677035446|append   |196928|NULL   |
+|2026-12-06 16:56:42.581|1685518693533203257|NULL               |append   |196928|NULL   |
+|2026-12-06 16:57:05.143|4963428445524653629|1685518693533203257|delete   |NULL  |196928 |
+|2026-12-06 16:57:05.248|690964847406301273 |4963428445524653629|append   |196928|NULL   |
 +-----------------------+-------------------+-------------------+---------+------+-------+
 ...
 ## medians per stack size: hw3 vs current (time travel by tag)
@@ -362,18 +365,18 @@ PyIceberg gold.skill_stacks: 196928 rows</pre>
 
 <h2>7. Архив и как запустить</h2>
 <ul>
-<li><code>archive/lakehouse_silver_gold.zip</code> (11.6 МБ, 58 файлов): каталог <code>warehouse/catalog.db</code> и таблицы <code>silver/frontend_vacancies</code>, <code>gold/skill_stacks</code> со всеми тремя снапшотами и метками, <code>gold/skill_stacks_sql</code><br>Bronze не вложен: это 198 МБ копии исходного CSV, его создаёт первый шаг за 9 с, но запись о нём в каталоге осталась</li>
+<li><code>archive/lakehouse_silver_gold.zip</code> (11.6 МБ, 58 файлов): каталог <code>warehouse/catalog.db</code> и таблицы <code>silver/frontend_vacancies</code>, <code>gold/skill_stacks</code> со всеми тремя снапшотами и метками, <code>gold/skill_stacks_sql</code><br>Bronze не вложен: это 198 МБ копии исходного CSV, его создаёт первый шаг за 10 с, но запись о нём в каталоге осталась</li>
 <li>пути в метаданных абсолютные - <code>/work/warehouse/...</code>, как внутри контейнера<br>Чтобы открыть архив, его надо распаковать в корень репозитория: <code>compose.yaml</code> монтирует репозиторий в <code>/work</code>, и пути совпадут</li>
 <li>полный прогон: <code>bash scripts/run_all.sh</code> собирает образ, пересоздаёт <code>warehouse/</code> и пишет журналы в <code>logs/</code>, около 2 минут<br>Путь к CSV задаёт переменная <code>DATA_DIR</code></li>
 </ul>
 <pre>$ python -m lakehouse.archive
-# 2026-12-06T16:48:14+03:00
+# 2026-12-06T16:57:32+03:00
 ...
 catalog iceberg_tables:
-  bronze.vacancies: file:///work/warehouse/bronze/vacancies/metadata/00001-d75f4d09-...metadata.json
-  gold.skill_stacks: file:///work/warehouse/gold/skill_stacks/metadata/00004-2aa6a416-...metadata.json
-  gold.skill_stacks_sql: file:/work/warehouse/gold/skill_stacks_sql/metadata/00000-8f93544b-...metadata.json
-  silver.frontend_vacancies: file:///work/warehouse/silver/frontend_vacancies/metadata/00001-71a6ad35-...metadata.json
+  bronze.vacancies: file:///work/warehouse/bronze/vacancies/metadata/00001-410b7663-...metadata.json
+  gold.skill_stacks: file:///work/warehouse/gold/skill_stacks/metadata/00004-45f9da35-...metadata.json
+  gold.skill_stacks_sql: file:/work/warehouse/gold/skill_stacks_sql/metadata/00000-1ba00c23-...metadata.json
+  silver.frontend_vacancies: file:///work/warehouse/silver/frontend_vacancies/metadata/00001-36838e7f-...metadata.json
 archive/lakehouse_silver_gold.zip: 58 files, 11.6 MiB
   gold/skill_stacks/data: 2 files
   gold/skill_stacks/metadata: 11 files
