@@ -1,0 +1,17 @@
+$ python -m lakehouse.gold_v1
+# 2026-12-06T16:47:09+03:00
+ Container dz6-spark-run-01657f75515c Creating 
+ Container dz6-spark-run-01657f75515c Created 
+Setting default log level to "WARN".
+To adjust logging level use sc.setLogLevel(newLevel). For SparkR, use setLogLevel(newLevel).
+26/12/06 13:47:14 WARN NativeCodeLoader: Unable to load native-hadoop library for your platform... using builtin-java classes where applicable
+gold rule min_n=30: 196928 stacks in 8.6 s
++---+------+------+-----------+
+|  k|stacks| sum_n|with_median|
++---+------+------+-----------+
+|  1|  1570| 33688|         72|
+|  2| 24448|132706|        343|
+|  3|170910|434863|        509|
++---+------+------+-----------+
+
+gold.skill_stacks: snapshot 7405680153090364346 (append, 196928 records), tag 'hw3' -> 7405680153090364346

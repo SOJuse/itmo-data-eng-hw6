@@ -1,0 +1,42 @@
+$ python -m lakehouse.hw3_reference
+# 2026-12-06T16:47:02+03:00
+ Container dz6-spark-run-f1816e5d8f2e Creating 
+ Container dz6-spark-run-f1816e5d8f2e Created 
+duckdb 2.0.1: variant vacancies 6707, with skills 5044, with salary (RUR, net, 15k-1M) 2594
+k=1: 1570 stacks, sum n = 33688
+     stack  n_vacancies  n_salary  median_n30
+javascript         3512      1531    130000.0
+typescript         2587       952    150000.0
+     react         2192       842    149820.0
+       git         1852       926    121800.0
+      html         1460       766    107500.0
+       css         1231       651    105000.0
+     html5         1034       569    115000.0
+      css3         1005       559    113100.0
+     redux          811       325    150000.0
+    vue.js          800       374    121250.0
+k=2: 24448 stacks, sum n = 132706
+                  stack  n_vacancies  n_salary  median_n30
+javascript + typescript         1833       676    150000.0
+     javascript + react         1556       604    140000.0
+     react + typescript         1464       520    150000.0
+       git + javascript         1428       717    120000.0
+      html + javascript         1169       608    108750.0
+       css + javascript          989       526    105000.0
+             css + html          918       491    100050.0
+       git + typescript          866       395    145000.0
+     html5 + javascript          835       474    114050.0
+      css3 + javascript          813       462    110000.0
+k=3: 170910 stacks, sum n = 434863
+                          stack  n_vacancies  n_salary  median_n30
+javascript + react + typescript         1046       372    150000.0
+        css + html + javascript          750       400    102225.0
+  git + javascript + typescript          671       301    140000.0
+       git + javascript + react          615       295    134850.0
+      css3 + html5 + javascript          602       349    110000.0
+        git + html + javascript          567       306    105000.0
+     javascript + react + redux          555       223    150000.0
+     react + redux + typescript          546       212    150000.0
+ html + javascript + typescript          504       224    140000.0
+       git + html5 + javascript          484       292    114050.0
+done in 3.9 s

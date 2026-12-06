@@ -1,0 +1,177 @@
+$ python -m lakehouse.sql_spark
+# 2026-12-06T16:47:50+03:00
+ Container dz6-spark-run-5386b31e1267 Creating 
+ Container dz6-spark-run-5386b31e1267 Created 
+26/12/06 13:47:54 WARN NativeCodeLoader: Unable to load native-hadoop library for your platform... using builtin-java classes where applicable
+Setting default log level to "WARN".
+To adjust logging level use sc.setLogLevel(newLevel). For SparkR, use setLogLevel(newLevel).
+
+## namespaces
+SHOW NAMESPACES IN lake
++---------+
+|namespace|
++---------+
+|bronze   |
+|gold     |
+|silver   |
++---------+
+
+
+## tables in bronze
+SHOW TABLES IN lake.bronze
++---------+---------+-----------+
+|namespace|tableName|isTemporary|
++---------+---------+-----------+
+|bronze   |vacancies|false      |
++---------+---------+-----------+
+
+
+## tables in silver
+SHOW TABLES IN lake.silver
++---------+------------------+-----------+
+|namespace|tableName         |isTemporary|
++---------+------------------+-----------+
+|silver   |frontend_vacancies|false      |
++---------+------------------+-----------+
+
+
+## tables in gold
+SHOW TABLES IN lake.gold
++---------+------------+-----------+
+|namespace|tableName   |isTemporary|
++---------+------------+-----------+
+|gold     |skill_stacks|false      |
++---------+------------+-----------+
+
+
+## rows per layer
+SELECT 'bronze' AS layer, count(*) AS rows FROM lake.bronze.vacancies
+        UNION ALL SELECT 'silver', count(*) FROM lake.silver.frontend_vacancies
+        UNION ALL SELECT 'gold', count(*) FROM lake.gold.skill_stacks
++------+------+
+|layer |rows  |
++------+------+
+|bronze|229388|
+|silver|6707  |
+|gold  |196928|
++------+------+
+
+
+## silver partitions (metadata table)
+SELECT partition.published_month AS month_ordinal, record_count, file_count
+        FROM lake.silver.frontend_vacancies.partitions ORDER BY month_ordinal
++-------------+------------+----------+
+|month_ordinal|record_count|file_count|
++-------------+------------+----------+
+|647          |338         |1         |
+|648          |366         |1         |
+|649          |742         |1         |
+|650          |1116        |1         |
+|651          |320         |1         |
+|652          |463         |1         |
+|653          |369         |1         |
+|654          |709         |1         |
+|655          |1368        |1         |
+|656          |916         |1         |
++-------------+------------+----------+
+
+
+## silver by month (data)
+SELECT date_format(published_at, 'yyyy-MM') AS month, count(*) AS vacancies,
+               count(salary_net) AS with_salary, round(percentile(salary_net, 0.5)) AS median_net
+        FROM lake.silver.frontend_vacancies GROUP BY 1 ORDER BY 1
++-------+---------+-----------+----------+
+|month  |vacancies|with_salary|median_net|
++-------+---------+-----------+----------+
+|2023-12|338      |157        |150000.0  |
+|2024-01|366      |150        |120000.0  |
+|2024-02|742      |294        |120900.0  |
+|2024-03|1116     |370        |139600.0  |
+|2024-04|320      |117        |150000.0  |
+|2024-05|463      |204        |125000.0  |
+|2024-06|369      |178        |142463.0  |
+|2024-07|709      |295        |126150.0  |
+|2024-08|1368     |496        |146450.0  |
+|2024-09|916      |333        |140000.0  |
++-------+---------+-----------+----------+
+
+
+## gold snapshots
+SELECT committed_at, snapshot_id, parent_id, operation,
+               summary['added-records'] AS added, summary['deleted-records'] AS deleted
+        FROM lake.gold.skill_stacks.snapshots ORDER BY committed_at
++-----------------------+-------------------+-------------------+---------+------+-------+
+|committed_at           |snapshot_id        |parent_id          |operation|added |deleted|
++-----------------------+-------------------+-------------------+---------+------+-------+
+|2026-12-06 16:47:26.453|7405680153090364346|NULL               |append   |196928|NULL   |
+|2026-12-06 16:47:48.804|5053321950677035446|7405680153090364346|delete   |NULL  |196928 |
+|2026-12-06 16:47:48.904|2344537428020472500|5053321950677035446|append   |196928|NULL   |
++-----------------------+-------------------+-------------------+---------+------+-------+
+
+
+## gold refs
+SELECT name, type, snapshot_id FROM lake.gold.skill_stacks.refs ORDER BY name
++------+------+-------------------+
+|name  |type  |snapshot_id        |
++------+------+-------------------+
+|hw3   |TAG   |7405680153090364346|
+|main  |BRANCH|2344537428020472500|
+|rule10|TAG   |2344537428020472500|
++------+------+-------------------+
+
+
+## medians per stack size: hw3 vs current (time travel by tag)
+SELECT v.k, v.stacks, v.median_hw3, c.median_current
+        FROM (SELECT k, count(*) AS stacks, count(median_salary) AS median_hw3
+              FROM lake.gold.skill_stacks VERSION AS OF 'hw3' GROUP BY k) v
+        JOIN (SELECT k, count(median_salary) AS median_current
+              FROM lake.gold.skill_stacks GROUP BY k) c USING (k)
+        ORDER BY k
++---+------+----------+--------------+
+|k  |stacks|median_hw3|median_current|
++---+------+----------+--------------+
+|1  |1570  |72        |136           |
+|2  |24448 |343       |1076          |
+|3  |170910|509       |2685          |
++---+------+----------+--------------+
+
+
+## top-10 pairs by count in both versions
+SELECT c.stack, c.n_vacancies, c.n_salary, round(h.median_salary) AS median_hw3,
+               round(c.median_salary) AS median_current
+        FROM lake.gold.skill_stacks c
+        JOIN lake.gold.skill_stacks VERSION AS OF 'hw3' h USING (k, stack)
+        WHERE c.k = 2 ORDER BY c.n_vacancies DESC, c.stack LIMIT 10
++-----------------------+-----------+--------+----------+--------------+
+|stack                  |n_vacancies|n_salary|median_hw3|median_current|
++-----------------------+-----------+--------+----------+--------------+
+|javascript + typescript|1833       |676     |150000.0  |150000.0      |
+|javascript + react     |1556       |604     |140000.0  |140000.0      |
+|react + typescript     |1464       |520     |150000.0  |150000.0      |
+|git + javascript       |1428       |717     |120000.0  |120000.0      |
+|html + javascript      |1169       |608     |108750.0  |108750.0      |
+|css + javascript       |989        |526     |105000.0  |105000.0      |
+|css + html             |918        |491     |100050.0  |100050.0      |
+|git + typescript       |866        |395     |145000.0  |145000.0      |
+|html5 + javascript     |835        |474     |114050.0  |114050.0      |
+|css3 + javascript      |813        |462     |110000.0  |110000.0      |
++-----------------------+-----------+--------+----------+--------------+
+
+
+## gold recomputed in pure Spark SQL from silver vs table written by PyIceberg
+sql stacks 196928, table stacks 196928, sql minus table 0, table minus sql 0
+
+## write from Spark SQL: lake.gold.skill_stacks_sql (CTAS, Iceberg format v2)
+
+## snapshots of the Spark-written table
+SELECT committed_at, snapshot_id, operation FROM lake.gold.skill_stacks_sql.snapshots
++-----------------------+-------------------+---------+
+|committed_at           |snapshot_id        |operation|
++-----------------------+-------------------+---------+
+|2026-12-06 16:48:12.051|7223645421970243984|append   |
++-----------------------+-------------------+---------+
+
+
+PyIceberg reads gold.skill_stacks_sql: 196928 rows, location file:///work/warehouse/gold/skill_stacks_sql, format v2
+PyIceberg gold.skill_stacks: 196928 rows
+done in 20.8 s

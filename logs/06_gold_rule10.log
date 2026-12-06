@@ -1,0 +1,77 @@
+$ python -m lakehouse.gold_v2
+# 2026-12-06T16:47:32+03:00
+ Container dz6-spark-run-05962a0ed67b Creating 
+ Container dz6-spark-run-05962a0ed67b Created 
+Setting default log level to "WARN".
+To adjust logging level use sc.setLogLevel(newLevel). For SparkR, use setLogLevel(newLevel).
+26/12/06 13:47:37 WARN NativeCodeLoader: Unable to load native-hadoop library for your platform... using builtin-java classes where applicable
+gold rule min_n=10: 196928 stacks in 7.5 s
++---+------+------+-----------+
+|  k|stacks| sum_n|with_median|
++---+------+------+-----------+
+|  1|  1570| 33688|        136|
+|  2| 24448|132706|       1076|
+|  3|170910|434863|       2685|
++---+------+------+-----------+
+
+
+## history (metadata log of current snapshot)
+        made_current_at         snapshot_id           parent_id  is_current_ancestor
+2026-12-06 13:47:26.453 7405680153090364346                None                 True
+2026-12-06 13:47:48.804 5053321950677035446 7405680153090364346                 True
+2026-12-06 13:47:48.904 2344537428020472500 5053321950677035446                 True
+
+## snapshots
+           committed_at         snapshot_id           parent_id operation                                                summary
+2026-12-06 13:47:26.453 7405680153090364346                None    append {'added-records': '196928', 'total-records': '196928'}
+2026-12-06 13:47:48.804 5053321950677035446 7405680153090364346    delete    {'deleted-records': '196928', 'total-records': '0'}
+2026-12-06 13:47:48.904 2344537428020472500 5053321950677035446    append {'added-records': '196928', 'total-records': '196928'}
+
+## refs
+  name   type         snapshot_id
+  main BRANCH 2344537428020472500
+   hw3    TAG 7405680153090364346
+rule10    TAG 2344537428020472500
+
+hw3 rows 196928, rule min_n {30}; current rows 196928, rule min_n {10}
+medians: hw3 924, new 3897, appeared 2973, disappeared 0, changed value 0
+ k  stacks  median_hw3  median_new
+ 1    1570          72         136
+ 2   24448         343        1076
+ 3  170910         509        2685
+
+new medians, largest stacks of each size:
+stack  n_vacancies  n_salary  median_salary
+ http           81        26       162000.0
+  ssr           71        29       130500.0
+ci/cd           70        19       230000.0
+ vue3           61        19       104400.0
+pinia           56        24       147500.0
+                      stack  n_vacancies  n_salary  median_salary
+            angular + react          101        27       130500.0
+            graphql + react           83        28       130000.0
+             docker + redux           75        22       132675.0
+            node.js + redux           75        26       151125.0
+atlassian jira + javascript           74        29       200000.0
+                        stack  n_vacancies  n_salary  median_salary
+  docker + react + typescript          108        29       139200.0
+  angular + html + typescript           91        21       152250.0
+angularjs + html + javascript           90        25       140000.0
+    typescript + vue + vue.js           85        26       132500.0
+         docker + git + react           83        28       126150.0
+
+## same query on both versions: top-5 skills by median, at least 10 salaries
+hw3:
+         stack  n_vacancies  n_salary  median_salary
+          rxjs          118        39       204450.0
+atlassian jira          107        36       200000.0
+     websocket           70        33       200000.0
+       angular          541       172       160000.0
+        docker          279       109       160000.0
+current:
+                      stack  n_vacancies  n_salary  median_salary
+         коммуникабельность           14        10       304500.0
+                    leaflet           20        19       265000.0
+                      ci/cd           70        19       230000.0
+                 websockets           56        13       230000.0
+web application development           25        14       207500.0

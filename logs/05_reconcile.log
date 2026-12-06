@@ -1,0 +1,49 @@
+$ python -m lakehouse.reconcile
+# 2026-12-06T16:47:27+03:00
+ Container dz6-spark-run-5171b702cba1 Creating 
+ Container dz6-spark-run-5171b702cba1 Created 
+gold.skill_stacks @ 'hw3' = snapshot 7405680153090364346
+
+k=1: spark 1570 stacks, hw3 1570 stacks, only spark 0, only hw3 0, differing n 0, n_salary 0, median 0
+top-10 k=1:
+     stack  n_hw3  n_spark  median_hw3  median_spark  match
+javascript   3512     3512    130000.0      130000.0   True
+typescript   2587     2587    150000.0      150000.0   True
+     react   2192     2192    149820.0      149820.0   True
+       git   1852     1852    121800.0      121800.0   True
+      html   1460     1460    107500.0      107500.0   True
+       css   1231     1231    105000.0      105000.0   True
+     html5   1034     1034    115000.0      115000.0   True
+      css3   1005     1005    113100.0      113100.0   True
+     redux    811      811    150000.0      150000.0   True
+    vue.js    800      800    121250.0      121250.0   True
+
+k=2: spark 24448 stacks, hw3 24448 stacks, only spark 0, only hw3 0, differing n 0, n_salary 0, median 0
+top-10 k=2:
+                  stack  n_hw3  n_spark  median_hw3  median_spark  match
+javascript + typescript   1833     1833    150000.0      150000.0   True
+     javascript + react   1556     1556    140000.0      140000.0   True
+     react + typescript   1464     1464    150000.0      150000.0   True
+       git + javascript   1428     1428    120000.0      120000.0   True
+      html + javascript   1169     1169    108750.0      108750.0   True
+       css + javascript    989      989    105000.0      105000.0   True
+             css + html    918      918    100050.0      100050.0   True
+       git + typescript    866      866    145000.0      145000.0   True
+     html5 + javascript    835      835    114050.0      114050.0   True
+      css3 + javascript    813      813    110000.0      110000.0   True
+
+k=3: spark 170910 stacks, hw3 170910 stacks, only spark 0, only hw3 0, differing n 0, n_salary 0, median 0
+top-10 k=3:
+                          stack  n_hw3  n_spark  median_hw3  median_spark  match
+javascript + react + typescript   1046     1046    150000.0      150000.0   True
+        css + html + javascript    750      750    102225.0      102225.0   True
+  git + javascript + typescript    671      671    140000.0      140000.0   True
+       git + javascript + react    615      615    134850.0      134850.0   True
+      css3 + html5 + javascript    602      602    110000.0      110000.0   True
+        git + html + javascript    567      567    105000.0      105000.0   True
+     javascript + react + redux    555      555    150000.0      150000.0   True
+     react + redux + typescript    546      546    150000.0      150000.0   True
+ html + javascript + typescript    504      504    140000.0      140000.0   True
+       git + html5 + javascript    484      484    114050.0      114050.0   True
+
+reconcile: all stacks match hw3

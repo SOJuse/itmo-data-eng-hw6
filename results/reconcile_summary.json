@@ -1,0 +1,29 @@
+{
+  "1": {
+    "spark_stacks": 1570,
+    "hw3_stacks": 1570,
+    "only_spark": 0,
+    "only_hw3": 0,
+    "n_vacancies_diff": 0,
+    "n_salary_diff": 0,
+    "median_diff": 0
+  },
+  "2": {
+    "spark_stacks": 24448,
+    "hw3_stacks": 24448,
+    "only_spark": 0,
+    "only_hw3": 0,
+    "n_vacancies_diff": 0,
+    "n_salary_diff": 0,
+    "median_diff": 0
+  },
+  "3": {
+    "spark_stacks": 170910,
+    "hw3_stacks": 170910,
+    "only_spark": 0,
+    "only_hw3": 0,
+    "n_vacancies_diff": 0,
+    "n_salary_diff": 0,
+    "median_diff": 0
+  }
+}

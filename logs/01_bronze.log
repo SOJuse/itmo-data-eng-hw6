@@ -1,0 +1,34 @@
+$ python -m lakehouse.bronze
+# 2026-12-06T16:46:30+03:00
+ Container dz6-spark-run-376015b6329e Creating 
+ Container dz6-spark-run-376015b6329e Created 
+csv: /data/it_vacancies_2024.csv, 229388 rows, 23 columns, 823 MiB in memory, read 4.1 s
+appended to bronze.vacancies in 3.7 s
+table location: file:///work/warehouse/bronze/vacancies
+snapshot 4968971344458068220: {'added-files-size': '208112572', 'added-data-files': '2', 'added-records': '229388', 'total-data-files': '2', 'total-delete-files': '0', 'total-records': '229388', 'total-files-size': '208112572', 'total-position-deletes': '0', 'total-equality-deletes': '0'}
+schema:
+   1 source           string
+   2 vacancy_id       string
+   3 status           string
+   4 snapshot_date    string
+   5 published_at     string
+   6 area             string
+   7 employer_id      string
+   8 employer_inn     string
+   9 employer_ogrn    string
+  10 employer_name    string
+  11 name             string
+  12 role             string
+  13 sphere           string
+  14 salary_from      string
+  15 salary_to        string
+  16 currency         string
+  17 gross            string
+  18 experience       string
+  19 schedule         string
+  20 employment       string
+  21 key_skills       string
+  22 description      string
+  23 url              string
+data files: 2, formats: ['PARQUET'], 198 MiB on disk
+done in 9.0 s
