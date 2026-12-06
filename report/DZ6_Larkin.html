@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>ДЗ6 Ларкин</title>
+<style>
+  @page { size: A4; margin: 14mm 13mm; }
+  body { font-family: "Segoe UI", Arial, sans-serif; font-size: 10.5pt; line-height: 1.4; color: #111; }
+  h1 { font-size: 16pt; margin: 0 0 4px; }
+  h2 { font-size: 13pt; margin: 16px 0 6px; border-bottom: 1px solid #bbb; padding-bottom: 2px; page-break-after: avoid; }
+  h3 { font-size: 11pt; margin: 10px 0 4px; page-break-after: avoid; }
+  p { margin: 3px 0; }
+  pre { font-family: Consolas, "Courier New", monospace; font-size: 8pt; background: #f4f4f4;
+        border: 1px solid #ddd; padding: 6px 8px; white-space: pre-wrap; word-break: break-all; margin: 4px 0 8px; }
+  table { border-collapse: collapse; margin: 4px 0 8px; font-size: 9pt; page-break-inside: avoid; }
+  th, td { border: 1px solid #aaa; padding: 2px 5px; text-align: left; vertical-align: top; }
+  th { background: #eee; }
+  td.n { text-align: right; white-space: nowrap; }
+  .meta { color: #444; font-size: 9.5pt; }
+  .pb { page-break-before: always; }
+  ul { margin: 2px 0 6px 18px; padding: 0; }
+  code { font-family: Consolas, "Courier New", monospace; font-size: 9pt; }
+</style>
+</head>
+<body>
+
+<h1>ДЗ6 - Lakehouse на Apache Iceberg и PySpark</h1>
+<p class="meta">Ларкин Григорий, ИИИ-3-ИнжДан-1-5, вариант 8 - Программист, разработчик Frontend<br>
+Прогон 06.12.2026 16:46-16:48 одним <code>scripts/run_all.sh</code>, Windows 11, i5-10600KF (6 ядер / 12 потоков), 16 ГБ RAM, всё в одном контейнере Docker: Python 3.11, Java 17 (Temurin), PySpark 3.5.10 в режиме <code>local[*]</code>, PyIceberg 0.12.0, каталог SQLite, Iceberg Spark runtime 1.10.2 (только для усложнения), DuckDB 2.0.1 (только для эталона ДЗ3)<br>
+Код: <code>lakehouse/</code>, журналы: <code>logs/</code>, результаты сверки: <code>results/</code>, каталог и таблицы silver и gold: <code>archive/lakehouse_silver_gold.zip</code><br>
+Выдержки из логов дословные, пропущенные строки обозначены «...»<br>Время в метаданных PyIceberg - UTC, в Spark и заголовках логов - московское</p>
+
+<h2>0. Как устроено</h2>
+<table>
+<tr><th>шаг</th><th>модуль</th><th>чем</th><th>результат</th></tr>
+<tr><td>bronze</td><td><code>lakehouse/bronze.py</code></td><td>PyArrow читает CSV, PyIceberg пишет</td><td><code>bronze.vacancies</code>, 229 388 строк, 23 строковые колонки</td></tr>
+<tr><td>silver</td><td><code>lakehouse/silver.py</code>, <code>variant.py</code></td><td>PySpark: отбор, типы, навыки, зарплата, 8 проверок</td><td><code>silver.frontend_vacancies</code>, 6 707 строк, партиции <code>month(published_at)</code></td></tr>
+<tr><td>gold v1</td><td><code>lakehouse/gold.py</code>, <code>gold_v1.py</code></td><td>PySpark: стеки из 1, 2, 3 навыков, медиана от 30</td><td><code>gold.skill_stacks</code>, 196 928 стеков, метка <code>hw3</code></td></tr>
+<tr><td>сверка</td><td><code>lakehouse/hw3_reference.py</code>, <code>reconcile.py</code></td><td>SQL из ДЗ3 в DuckDB против версии <code>hw3</code></td><td>все 196 928 стеков совпали</td></tr>
+<tr><td>gold v2</td><td><code>lakehouse/gold_v2.py</code></td><td>PySpark, медиана от 10, перезапись</td><td>новый снапшот, метка <code>rule10</code>, история и сравнение</td></tr>
+<tr><td>усложнение</td><td><code>lakehouse/sql_spark.py</code></td><td>Spark SQL поверх того же каталога SQLite</td><td>все слои, метаданные и time travel из SQL, запись из Spark и чтение в PyIceberg</td></tr>
+</table>
+<p>Каталог - один файл <code>warehouse/catalog.db</code> (PyIceberg <code>SqlCatalog</code>), данные и метаданные таблиц - в <code>warehouse/&lt;слой&gt;/&lt;таблица&gt;/</code></p>
+<p>Связка PyIceberg и Spark в базовом варианте: Spark читает таблицу по плану PyIceberg (<code>table.scan().plan_files()</code> даёт список Parquet-файлов текущего снапшота, <code>spark.read.parquet(...)</code> их читает), а пишет через PyIceberg (<code>DataFrame.toPandas()</code> → Arrow → <code>table.append</code> / <code>table.overwrite</code>)<br>Таблицы только дописываются или перезаписываются целиком, delete-файлов нет, функция чтения это проверяет (<code>lakehouse/env.py</code>)</p>
+
+<h2>1. Bronze</h2>
+<ul>
+<li>весь CSV вакансий без фильтров, 229 388 строк и все 23 колонки</li>
+<li>все колонки строкой: в <code>ConvertOptions</code> каждой колонке задан <code>pa.string()</code>, пустое поле остаётся пустой строкой - различать «пусто» и «нет значения» будет silver</li>
+<li>в описаниях есть переносы строк внутри кавычек, поэтому <code>newlines_in_values=True</code></li>
+<li>формат файлов задан явно <code>write.format.default = parquet</code>, PyIceberg разбил данные на 2 файла по ~100 МБ (zstd)</li>
+<li>загрузка не через Spark: этот шаг ничего не считает, а PyArrow читает 850 МБ CSV за 4 с и сразу отдаёт Arrow, который пишет PyIceberg</li>
+</ul>
+<pre>$ python -m lakehouse.bronze
+# 2026-12-06T16:46:30+03:00
+...
+csv: /data/it_vacancies_2024.csv, 229388 rows, 23 columns, 823 MiB in memory, read 4.1 s
+appended to bronze.vacancies in 3.7 s
+table location: file:///work/warehouse/bronze/vacancies
+snapshot 4968971344458068220: {'added-files-size': '208112572', 'added-data-files': '2', 'added-records': '229388', ...}
+schema:
+   1 source           string
+   2 vacancy_id       string
+...
+  21 key_skills       string
+  22 description      string
+  23 url              string
+data files: 2, formats: ['PARQUET'], 198 MiB on disk</pre>
+
+<h2>2. Silver</h2>
+<h3>Шаги в PySpark</h3>
+<ol>
+<li><b>Отбор варианта</b> (<code>variant.py</code>) - те же правила, что в ДЗ3: роль «Программист, разработчик» и в названии frontend в любом написании, либо React/Vue/Angular без признаков мобильной, fullstack или бэкенд-вакансии<br>Регулярки перенесены в Java-синтаксис Spark <code>rlike</code>: граница слова <code>\b</code> заменена на явные <code>(?&lt;![A-Za-z0-9_])</code> и <code>(?![A-Za-z0-9_])</code>, а пробельные символы перечислены явно, иначе Java 17 и Python по-разному понимали бы <code>\b</code> и <code>\s</code> рядом с кириллицей</li>
+<li><b>Типы</b>: пустые строки → NULL, <code>vacancy_id</code> и <code>employer_id</code> → bigint, <code>published_at</code> и <code>snapshot_date</code> → date, вилка → double, <code>gross</code> → boolean</li>
+<li><b>Навыки</b>: <code>key_skills</code> режется по <code>;</code>, пробельные символы схлопываются, края обрезаются, нижний регистр, пустые и повторы убираются, список сортируется - как в ДЗ3<br>Сортировка нужна gold: в отсортированном списке пары и тройки берутся только в порядке a &lt; b &lt; c, каждая один раз</li>
+<li><b>Зарплата «на руки»</b> (<code>salary_net</code>): середина вилки или известная граница, при <code>gross = true</code> умножается на 0.87 (НДФЛ 13 %), считается только для рублей - курсов на дату вакансии в данных нет<br>Правило то же, что в ДЗ3</li>
+<li><b>Проверки качества</b> - таблица ниже</li>
+<li><b>Запись</b>: <code>silver.frontend_vacancies</code>, 22 колонки (исходная строка навыков тоже сохранена, чтобы проверка 8 и разбор спорных случаев не требовали bronze), партиционирование Iceberg <code>month(published_at)</code></li>
+</ol>
+
+<h3>Проверки качества</h3>
+<p>Логика каждой проверки описана в комментарии к коду (<code>silver.py</code>, функция <code>quality</code>)<br>Строгие проверки останавливают пайплайн - после такой ошибки витрина была бы неверной<br>Мягкие исправляют или отбрасывают строки и печатают, сколько их было</p>
+<table>
+<tr><th>#</th><th>проверка</th><th>какую аномалию ловит</th><th>что делаем</th><th class="n">нашлось</th></tr>
+<tr><td>1</td><td>обязательные поля: <code>vacancy_id</code>, <code>name</code>, <code>published_at</code> заполнены и разобрались в типы</td><td>битые строки CSV, сдвиг колонок: без id не связать с источником, без названия не определить вариант, без даты строка не попадёт в партицию</td><td>строка отбрасывается</td><td class="n">0</td></tr>
+<tr><td>2</td><td>уникальность <code>vacancy_id</code></td><td>дубль вакансии посчитает все её стеки дважды и сдвинет медианы</td><td>пайплайн падает</td><td class="n">0</td></tr>
+<tr><td>3</td><td>дата публикации не из будущего: не позже конца выгрузки (последний <code>snapshot_date</code> = 2024-09-15) и не позже дня запуска</td><td>перепутанные поля дат и битые форматы, которые дали бы чужие или пустые партиции</td><td>строка отбрасывается</td><td class="n">0</td></tr>
+<tr><td>4</td><td>валюта из справочника (RUR, USD, EUR, KZT, BYR, UZS, KGS)</td><td>мусор в поле валюты, новая валюта без курса</td><td>зарплата обнуляется</td><td class="n">0</td></tr>
+<tr><td>5</td><td>вилка не перевёрнута: <code>salary_from &lt;= salary_to</code></td><td>перепутанные границы у работодателя</td><td>только подсчёт: середина такой вилки всё равно разумна</td><td class="n">0</td></tr>
+<tr><td>6</td><td>зарплата на руки от 15 тыс до 1 млн</td><td>почасовая ставка, годовая сумма, лишний ноль</td><td>зарплата обнуляется, вакансия остаётся для частот</td><td class="n">6</td></tr>
+<tr><td>7</td><td>разбор навыков: элементы непустые, без <code>;</code>, без пробелов по краям и двойных, в нижнем регистре, без повторов</td><td>ошибка разбора, после которой «React» и «react » стали бы разными навыками</td><td>пайплайн падает</td><td class="n">0</td></tr>
+<tr><td>8</td><td>навыки не потеряны: в исходной строке есть буквы, а список пустой</td><td>разбор выбросил настоящие навыки</td><td>пайплайн падает</td><td class="n">0</td></tr>
+</table>
+<p>Границы зарплаты 15 тыс - 1 млн взяты из ДЗ3, а не 10 тыс - 2 млн из примера в задании: иначе версия <code>hw3</code> разошлась бы с ДЗ3 по причине, которую я сам и создал</p>
+<p>Проверка 3 сначала сравнивала <code>published_at</code> с <code>snapshot_date</code> той же строки и отбросила 589 вакансий варианта<br>Разбор показал, что во всём CSV у 22 644 строк дата публикации позже даты снимка на 1-22 дня, а самая поздняя публикация 2024-09-14 - внутри окна выгрузки (строка <code>all IT vacancies ...</code> в логе ниже)<br><code>snapshot_date</code> - день, когда сборщик впервые увидел вакансию, а hh обновляет <code>published_at</code> при повторной публикации, то есть это норма, а не будущее<br>Правило поменял на границу выгрузки, а число таких строк печатается как <code>[INFO]</code></p>
+<pre>$ python -m lakehouse.silver
+# 2026-12-06T16:46:42+03:00
+...
+bronze snapshot 4968971344458068220, 2 parquet files
+bronze rows: 229388
+variant rows: 6707
+export window ends 2024-09-15
+all IT vacancies with published_at &gt; snapshot_date: 22644, 1-22 days later, latest published_at 2024-09-14
+[OK ] обязательные поля: 0 - строка отбрасывается
+[OK ] уникальность vacancy_id: 0 - пайплайн падает
+[INFO] published_at &gt; snapshot_date (повторная публикация): 589
+[OK ] дата публикации не из будущего: 0 - строка отбрасывается
+[OK ] валюта из справочника: 0 - зарплата обнуляется
+[OK ] вилка salary_from &lt;= salary_to: 0 - только подсчёт, середина вилки остаётся
+[FIX] зарплата 15 тыс - 1 млн на руки: 6 - зарплата обнуляется, вакансия остаётся для частот
+[OK ] разбор навыков: 0 - пайплайн падает
+[OK ] навыки не потеряны: 0 - пайплайн падает
+silver rows: 6707, with skills: 5044, with salary (RUR, net): 2594
+...
+silver.frontend_vacancies: spec [
+  1000: published_month: month(2)
+]
+ published_month  record_count  file_count
+             647           338           1
+             648           366           1
+             649           742           1
+             650          1116           1
+             651           320           1
+             652           463           1
+             653           369           1
+             654           709           1
+             655          1368           1
+             656           916           1</pre>
+<p>Партиций 10, с декабря 2023 по сентябрь 2024<br><code>published_month</code> - число месяцев от января 1970: 647 = 2023-12, 656 = 2024-09<br>В каждой партиции по одному Parquet-файлу</p>
+
+<h2>3. Gold</h2>
+<ul>
+<li>навыки вакансии разворачиваются в строки с позицией (<code>posexplode</code>), пары и тройки - самосоединение по <code>vacancy_id</code> с условием на позиции <code>a.pos &lt; b.pos &lt; c.pos</code>: в отсортированном списке это даёт каждое сочетание ровно один раз</li>
+<li>для каждого стека (<code>k</code> = 1, 2, 3 навыка) считаются число вакансий <code>n_vacancies</code>, число вакансий с зарплатой <code>n_salary</code> и медиана <code>salary_net</code></li>
+<li>медиана - <code>percentile(salary, 0.5)</code>, точная с интерполяцией между двумя средними, как <code>median()</code> в DuckDB из ДЗ3<br><code>percentile_approx</code> быстрее, но приближённый, и сверка поплыла бы на четырёх-пяти знаках</li>
+<li>правило версии: медиана выводится, если <code>n_salary &gt;= min_n</code>, иначе NULL; порог хранится в колонке <code>min_n_rule</code>, чтобы по строке было видно, по какому правилу она посчитана</li>
+<li>витрина <code>gold.skill_stacks</code>: <code>k, stack, skill1, skill2, skill3, n_vacancies, n_salary, median_salary, min_n_rule</code></li>
+</ul>
+<pre>$ python -m lakehouse.gold_v1
+# 2026-12-06T16:47:09+03:00
+...
+gold rule min_n=30: 196928 stacks in 8.6 s
++---+------+------+-----------+
+|  k|stacks| sum_n|with_median|
++---+------+------+-----------+
+|  1|  1570| 33688|         72|
+|  2| 24448|132706|        343|
+|  3|170910|434863|        509|
++---+------+------+-----------+
+
+gold.skill_stacks: snapshot 7405680153090364346 (append, 196928 records), tag 'hw3' -&gt; 7405680153090364346</pre>
+<p>Числа стеков и суммы частот те же, что в ДЗ3: 1 570 / 33 688, 24 448 / 132 706, 170 910 / 434 863 (<code>dz3/logs/03_duckdb.log</code>)<br>Версии присвоена метка Iceberg <code>hw3</code> (<code>manage_snapshots().create_tag</code>)</p>
+
+<h2 class="pb">4. Сверка с ДЗ3</h2>
+<p>Эталон - <code>lakehouse/hw3_reference.py</code>: SQL отбора варианта, разбора навыков и зарплаты из <code>dz3/hhmr/duck.py</code> и <code>dz3/hhmr/analysis.py</code> на DuckDB 2.0.1 той же версии, что в ДЗ3, по тому же CSV. Частоты считаются как <code>skills_k1 / pairs_k2 / triples_k3</code>, медианы - как <code>med1 / med2 / med3</code><br><code>reconcile.py</code> читает версию <code>hw3</code> по метке и сравнивает с эталоном <b>все</b> стеки, а не только топ-10</p>
+<pre>$ python -m lakehouse.hw3_reference
+# 2026-12-06T16:47:02+03:00
+...
+duckdb 2.0.1: variant vacancies 6707, with skills 5044, with salary (RUR, net, 15k-1M) 2594
+k=1: 1570 stacks, sum n = 33688
+...
+$ python -m lakehouse.reconcile
+# 2026-12-06T16:47:27+03:00
+...
+gold.skill_stacks @ 'hw3' = snapshot 7405680153090364346
+
+k=1: spark 1570 stacks, hw3 1570 stacks, only spark 0, only hw3 0, differing n 0, n_salary 0, median 0
+...
+k=2: spark 24448 stacks, hw3 24448 stacks, only spark 0, only hw3 0, differing n 0, n_salary 0, median 0
+...
+k=3: spark 170910 stacks, hw3 170910 stacks, only spark 0, only hw3 0, differing n 0, n_salary 0, median 0
+...
+reconcile: all stacks match hw3</pre>
+
+<h3>Топ-10 по числу вакансий (медиана - при n_salary &gt;= 30)</h3>
+<table>
+<tr><th>навык</th><th class="n">n ДЗ3</th><th class="n">n Spark</th><th class="n">медиана ДЗ3</th><th class="n">медиана Spark</th></tr>
+<tr><td>javascript</td><td class="n">3512</td><td class="n">3512</td><td class="n">130 000</td><td class="n">130 000</td></tr>
+<tr><td>typescript</td><td class="n">2587</td><td class="n">2587</td><td class="n">150 000</td><td class="n">150 000</td></tr>
+<tr><td>react</td><td class="n">2192</td><td class="n">2192</td><td class="n">149 820</td><td class="n">149 820</td></tr>
+<tr><td>git</td><td class="n">1852</td><td class="n">1852</td><td class="n">121 800</td><td class="n">121 800</td></tr>
+<tr><td>html</td><td class="n">1460</td><td class="n">1460</td><td class="n">107 500</td><td class="n">107 500</td></tr>
+<tr><td>css</td><td class="n">1231</td><td class="n">1231</td><td class="n">105 000</td><td class="n">105 000</td></tr>
+<tr><td>html5</td><td class="n">1034</td><td class="n">1034</td><td class="n">115 000</td><td class="n">115 000</td></tr>
+<tr><td>css3</td><td class="n">1005</td><td class="n">1005</td><td class="n">113 100</td><td class="n">113 100</td></tr>
+<tr><td>redux</td><td class="n">811</td><td class="n">811</td><td class="n">150 000</td><td class="n">150 000</td></tr>
+<tr><td>vue.js</td><td class="n">800</td><td class="n">800</td><td class="n">121 250</td><td class="n">121 250</td></tr>
+</table>
+<table>
+<tr><th>пара</th><th class="n">n ДЗ3</th><th class="n">n Spark</th><th class="n">медиана ДЗ3</th><th class="n">медиана Spark</th></tr>
+<tr><td>javascript + typescript</td><td class="n">1833</td><td class="n">1833</td><td class="n">150 000</td><td class="n">150 000</td></tr>
+<tr><td>javascript + react</td><td class="n">1556</td><td class="n">1556</td><td class="n">140 000</td><td class="n">140 000</td></tr>
+<tr><td>react + typescript</td><td class="n">1464</td><td class="n">1464</td><td class="n">150 000</td><td class="n">150 000</td></tr>
+<tr><td>git + javascript</td><td class="n">1428</td><td class="n">1428</td><td class="n">120 000</td><td class="n">120 000</td></tr>
+<tr><td>html + javascript</td><td class="n">1169</td><td class="n">1169</td><td class="n">108 750</td><td class="n">108 750</td></tr>
+<tr><td>css + javascript</td><td class="n">989</td><td class="n">989</td><td class="n">105 000</td><td class="n">105 000</td></tr>
+<tr><td>css + html</td><td class="n">918</td><td class="n">918</td><td class="n">100 050</td><td class="n">100 050</td></tr>
+<tr><td>git + typescript</td><td class="n">866</td><td class="n">866</td><td class="n">145 000</td><td class="n">145 000</td></tr>
+<tr><td>html5 + javascript</td><td class="n">835</td><td class="n">835</td><td class="n">114 050</td><td class="n">114 050</td></tr>
+<tr><td>css3 + javascript</td><td class="n">813</td><td class="n">813</td><td class="n">110 000</td><td class="n">110 000</td></tr>
+</table>
+<table>
+<tr><th>тройка</th><th class="n">n ДЗ3</th><th class="n">n Spark</th><th class="n">медиана ДЗ3</th><th class="n">медиана Spark</th></tr>
+<tr><td>javascript + react + typescript</td><td class="n">1046</td><td class="n">1046</td><td class="n">150 000</td><td class="n">150 000</td></tr>
+<tr><td>css + html + javascript</td><td class="n">750</td><td class="n">750</td><td class="n">102 225</td><td class="n">102 225</td></tr>
+<tr><td>git + javascript + typescript</td><td class="n">671</td><td class="n">671</td><td class="n">140 000</td><td class="n">140 000</td></tr>
+<tr><td>git + javascript + react</td><td class="n">615</td><td class="n">615</td><td class="n">134 850</td><td class="n">134 850</td></tr>
+<tr><td>css3 + html5 + javascript</td><td class="n">602</td><td class="n">602</td><td class="n">110 000</td><td class="n">110 000</td></tr>
+<tr><td>git + html + javascript</td><td class="n">567</td><td class="n">567</td><td class="n">105 000</td><td class="n">105 000</td></tr>
+<tr><td>javascript + react + redux</td><td class="n">555</td><td class="n">555</td><td class="n">150 000</td><td class="n">150 000</td></tr>
+<tr><td>react + redux + typescript</td><td class="n">546</td><td class="n">546</td><td class="n">150 000</td><td class="n">150 000</td></tr>
+<tr><td>html + javascript + typescript</td><td class="n">504</td><td class="n">504</td><td class="n">140 000</td><td class="n">140 000</td></tr>
+<tr><td>git + html5 + javascript</td><td class="n">484</td><td class="n">484</td><td class="n">114 050</td><td class="n">114 050</td></tr>
+</table>
+<p>Частоты топ-10 совпадают и с журналом самого ДЗ3 (<code>dz3/logs/03_duckdb.log</code>), а медианы - с отчётом ДЗ3 там, где они там напечатаны: react 149 820, javascript 130 000, git 121 800, html 107 500, css 105 000, css3 113 100 (<code>dz3/logs/07_analysis.log</code>)</p>
+<p><b>Расхождений нет</b>, и это ожидаемо: отбор варианта, разбор навыков, пересчёт зарплаты и её границы повторяют ДЗ3, а медиана в обоих случаях точная<br>Расхождения могли быть в трёх местах, и каждое закрыто явно:</p>
+<ul>
+<li>граница слова в регулярках - в Java 17 <code>\b</code> учитывает кириллицу, в ДЗ3 она была по ASCII, поэтому граница записана явно</li>
+<li>медиана - <code>percentile_approx</code> дал бы приближённые значения, взят точный <code>percentile</code></li>
+<li>границы зарплаты - 10 тыс - 2 млн из примера в задании изменили бы выборку с зарплатой, оставлены 15 тыс - 1 млн из ДЗ3</li>
+</ul>
+
+<h2 class="pb">5. Новое правило и снапшоты</h2>
+<p>Порог медианы с 30 вакансий с зарплатой снижен до 10<br>Витрина пересчитана в PySpark и перезаписана <code>table.overwrite</code> - Iceberg записал новую версию, а старая осталась доступной по метке <code>hw3</code><br>Новой версии дана метка <code>rule10</code></p>
+<pre>$ python -m lakehouse.gold_v2
+# 2026-12-06T16:47:32+03:00
+...
+gold rule min_n=10: 196928 stacks in 7.5 s
++---+------+------+-----------+
+|  k|stacks| sum_n|with_median|
++---+------+------+-----------+
+|  1|  1570| 33688|        136|
+|  2| 24448|132706|       1076|
+|  3|170910|434863|       2685|
++---+------+------+-----------+
+
+
+## history (metadata log of current snapshot)
+        made_current_at         snapshot_id           parent_id  is_current_ancestor
+2026-12-06 13:47:26.453  7405680153090364346                None                 True
+2026-12-06 13:47:48.804 5053321950677035446  7405680153090364346                 True
+2026-12-06 13:47:48.904 2344537428020472500 5053321950677035446                 True
+
+## snapshots
+           committed_at         snapshot_id           parent_id operation                                                summary
+2026-12-06 13:47:26.453  7405680153090364346                None    append {'added-records': '196928', 'total-records': '196928'}
+2026-12-06 13:47:48.804 5053321950677035446  7405680153090364346    delete    {'deleted-records': '196928', 'total-records': '0'}
+2026-12-06 13:47:48.904 2344537428020472500 5053321950677035446    append {'added-records': '196928', 'total-records': '196928'}
+
+## refs
+  name   type         snapshot_id
+  main BRANCH 2344537428020472500
+   hw3    TAG 7405680153090364346
+rule10    TAG 2344537428020472500
+
+hw3 rows 196928, rule min_n {30}; current rows 196928, rule min_n {10}
+medians: hw3 924, new 3897, appeared 2973, disappeared 0, changed value 0
+ k  stacks  median_hw3  median_new
+ 1    1570          72         136
+ 2   24448         343        1076
+ 3  170910         509        2685</pre>
+<ul>
+<li>снапшотов три: первая версия (<code>append</code>) и перезапись, которую PyIceberg делает двумя коммитами - удаление всех строк (<code>delete</code>) и запись новых (<code>append</code>)<br>Промежуточный пустой снапшот <code>5053321950677035446</code> - это «таблица после удаления», читать его смысла нет</li>
+<li>метка <code>hw3</code> указывает на первый снапшот, ветка <code>main</code> и метка <code>rule10</code> - на последний</li>
+<li>прежняя версия прочитана по имени: <code>table.scan(snapshot_id=table.snapshot_by_name("hw3").snapshot_id)</code>, в ней правило 30, в текущей 10</li>
+</ul>
+<h3>Сравнение версий</h3>
+<ul>
+<li>набор стеков и частоты не поменялись - скрипт это проверяет: меняется только правило вывода медианы</li>
+<li>медиан стало 3 897 вместо 924: появились 2 973, не пропала ни одна, ни одно значение не изменилось - все 924 старые медианы и раньше считались по тем же зарплатам</li>
+<li>по размерам стека: навыков с медианой 72 → 136, пар 343 → 1 076, троек 509 → 2 685</li>
+</ul>
+<pre>new medians, largest stacks of each size:
+stack  n_vacancies  n_salary  median_salary
+ http           81        26       162000.0
+  ssr           71        29       130500.0
+ci/cd           70        19       230000.0
+ vue3           61        19       104400.0
+pinia           56        24       147500.0
+...
+## same query on both versions: top-5 skills by median, at least 10 salaries
+hw3:
+         stack  n_vacancies  n_salary  median_salary
+          rxjs          118        39       204450.0
+atlassian jira          107        36       200000.0
+     websocket           70        33       200000.0
+       angular          541       172       160000.0
+        docker          279       109       160000.0
+current:
+                      stack  n_vacancies  n_salary  median_salary
+         коммуникабельность           14        10       304500.0
+                    leaflet           20        19       265000.0
+                      ci/cd           70        19       230000.0
+                 websockets           56        13       230000.0
+web application development           25        14       207500.0</pre>
+<p>Что даёт новый порог: в витрину попали заметные стеки с 10-29 зарплатами - ci/cd, http, ssr, pinia, vue3, пары angular + react и graphql + react<br>Цена - шум: топ навыков по медиане в новой версии открывает «коммуникабельность» с 10 зарплатами и медианой 304 500, это случайность маленькой выборки, а не премия за навык<br>Для отчётов по зарплатам я бы оставил 30, а 10 - для поиска кандидатов, которые потом проверяются на большей выборке</p>
+
+<h2 class="pb">6. Усложнение: работа с таблицами напрямую из Spark SQL</h2>
+<h3>Почему это</h3>
+<p>В базовом варианте Spark только считает, а с таблицами работает PyIceberg: Spark читает Parquet по списку файлов и не видит метаданных, снапшотов и меток<br>Хотелось, чтобы тот же самый lakehouse был доступен из Spark как обычные таблицы - так с Iceberg работают в проде, и это проверяет, что каталог действительно общий, а не привязан к одной библиотеке<br>S3 и Kubernetes я уже делал в ДЗ2 и ДЗ5, а здесь интереснее было разобраться с самим форматом</p>
+<h3>Что сделано (<code>lakehouse/sql_spark.py</code>)</h3>
+<ul>
+<li>в Spark подключён каталог Iceberg <code>lake</code> типа <code>JdbcCatalog</code> поверх <b>того же файла</b> <code>catalog.db</code>: таблица <code>iceberg_tables</code>, которую создал PyIceberg, по схеме совпадает с той, что ждёт JdbcCatalog<br>Нужны два jar - <code>iceberg-spark-runtime-3.5_2.12-1.10.2</code> и драйвер <code>sqlite-jdbc</code>, они кладутся в образ при сборке</li>
+<li>из Spark SQL прочитаны все три слоя, метаданные партиций silver, снапшоты и метки gold</li>
+<li>time travel по метке: <code>SELECT ... FROM lake.gold.skill_stacks VERSION AS OF 'hw3'</code> и соединение старой версии с текущей в одном запросе</li>
+<li>витрина пересчитана заново <b>чистым Spark SQL</b> из <code>lake.silver.frontend_vacancies</code> (<code>LATERAL VIEW posexplode</code>, самосоединения, <code>percentile</code>) и сравнена с таблицей, которую записал PyIceberg: <code>exceptAll</code> в обе стороны - 0 строк</li>
+<li>обратное направление: Spark SQL создал таблицу <code>lake.gold.skill_stacks_sql</code> (<code>CREATE TABLE ... USING iceberg AS SELECT</code>), PyIceberg прочитал её из того же каталога</li>
+</ul>
+<pre>$ python -m lakehouse.sql_spark
+# 2026-12-06T16:47:50+03:00
+...
+## rows per layer
+SELECT 'bronze' AS layer, count(*) AS rows FROM lake.bronze.vacancies
+        UNION ALL SELECT 'silver', count(*) FROM lake.silver.frontend_vacancies
+        UNION ALL SELECT 'gold', count(*) FROM lake.gold.skill_stacks
++------+------+
+|layer |rows  |
++------+------+
+|bronze|229388|
+|silver|6707  |
+|gold  |196928|
++------+------+
+...
+## gold snapshots
+...
++-----------------------+-------------------+-------------------+---------+------+-------+
+|committed_at           |snapshot_id        |parent_id          |operation|added |deleted|
++-----------------------+-------------------+-------------------+---------+------+-------+
+|2026-12-06 16:47:26.453|7405680153090364346|NULL               |append   |196928|NULL   |
+|2026-12-06 16:47:48.804|5053321950677035446|7405680153090364346|delete   |NULL  |196928 |
+|2026-12-06 16:47:48.904|2344537428020472500|5053321950677035446|append   |196928|NULL   |
++-----------------------+-------------------+-------------------+---------+------+-------+
+...
+## medians per stack size: hw3 vs current (time travel by tag)
+...
++---+------+----------+--------------+
+|k  |stacks|median_hw3|median_current|
++---+------+----------+--------------+
+|1  |1570  |72        |136           |
+|2  |24448 |343       |1076          |
+|3  |170910|509       |2685          |
++---+------+----------+--------------+
+...
+## gold recomputed in pure Spark SQL from silver vs table written by PyIceberg
+sql stacks 196928, table stacks 196928, sql minus table 0, table minus sql 0
+
+## write from Spark SQL: lake.gold.skill_stacks_sql (CTAS, Iceberg format v2)
+...
+PyIceberg reads gold.skill_stacks_sql: 196928 rows, location file:///work/warehouse/gold/skill_stacks_sql, format v2
+PyIceberg gold.skill_stacks: 196928 rows</pre>
+<p>Полный вывод с запросами месячной статистики silver, меток и топ-10 пар в обеих версиях - <code>logs/07_spark_sql.log</code></p>
+<h3>Результат</h3>
+<p>Один каталог SQLite обслуживает обе библиотеки: PyIceberg пишет, Spark SQL читает те же таблицы с метаданными и историей, и наоборот<br>Результат пересчёта на чистом SQL совпал с витриной построчно, то есть логика стеков не зависит от того, DataFrame API это или SQL</p>
+<h3>Трудности</h3>
+<ul>
+<li>Spark записал путь в каталог как <code>file:/work/...</code>, а PyIceberg как <code>file:///work/...</code> (видно в <code>logs/08_archive.log</code>)<br>Обе библиотеки понимают оба вида, но при переносе каталога на другую машину пути надо будет править в одном месте - в <code>catalog.db</code></li>
+<li>каталог - один файл SQLite с блокировкой на запись, поэтому шаги со Spark SQL и с PyIceberg идут строго друг за другом, одновременно я их не запускаю</li>
+<li>перезапись в PyIceberg - два снапшота (delete и append), это видно в истории и объяснено выше</li>
+<li>время коммитов: PyIceberg показывает UTC, Spark - время сессии (<code>Europe/Moscow</code>), поэтому одни и те же снапшоты в логах 06 и 07 отличаются на 3 часа</li>
+<li>сборка образа: на машине отстают часы, и <code>apt-get update</code> в Docker отказывался от Release-файлов «из будущего»<br>Java теперь копируется из образа Temurin, apt не нужен</li>
+</ul>
+
+<h2>7. Архив и как запустить</h2>
+<ul>
+<li><code>archive/lakehouse_silver_gold.zip</code> (11.6 МБ, 58 файлов): каталог <code>warehouse/catalog.db</code> и таблицы <code>silver/frontend_vacancies</code>, <code>gold/skill_stacks</code> со всеми тремя снапшотами и метками, <code>gold/skill_stacks_sql</code><br>Bronze не вложен: это 198 МБ копии исходного CSV, его создаёт первый шаг за 9 с, но запись о нём в каталоге осталась</li>
+<li>пути в метаданных абсолютные - <code>/work/warehouse/...</code>, как внутри контейнера<br>Чтобы открыть архив, его надо распаковать в корень репозитория: <code>compose.yaml</code> монтирует репозиторий в <code>/work</code>, и пути совпадут</li>
+<li>полный прогон: <code>bash scripts/run_all.sh</code> собирает образ, пересоздаёт <code>warehouse/</code> и пишет журналы в <code>logs/</code>, около 2 минут<br>Путь к CSV задаёт переменная <code>DATA_DIR</code></li>
+</ul>
+<pre>$ python -m lakehouse.archive
+# 2026-12-06T16:48:14+03:00
+...
+catalog iceberg_tables:
+  bronze.vacancies: file:///work/warehouse/bronze/vacancies/metadata/00001-d75f4d09-...metadata.json
+  gold.skill_stacks: file:///work/warehouse/gold/skill_stacks/metadata/00004-2aa6a416-...metadata.json
+  gold.skill_stacks_sql: file:/work/warehouse/gold/skill_stacks_sql/metadata/00000-8f93544b-...metadata.json
+  silver.frontend_vacancies: file:///work/warehouse/silver/frontend_vacancies/metadata/00001-71a6ad35-...metadata.json
+archive/lakehouse_silver_gold.zip: 58 files, 11.6 MiB
+  gold/skill_stacks/data: 2 files
+  gold/skill_stacks/metadata: 11 files
+  gold/skill_stacks_sql/data: 24 files
+  gold/skill_stacks_sql/metadata: 6 files
+  silver/frontend_vacancies/data: 10 files
+  silver/frontend_vacancies/metadata: 4 files</pre>
+
+</body>
+</html>
