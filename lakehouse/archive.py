@@ -20,10 +20,10 @@ def main():
         print(f"  {ns}.{name}: {loc}")
 
     OUT.parent.mkdir(exist_ok=True)
-    # PyIceberg кладёт таблицы в <ns>.db/, Spark JdbcCatalog - в <ns>/, берём всё, кроме bronze
+    # и PyIceberg, и Spark JdbcCatalog кладут таблицы в warehouse/<ns>/<table>/, берём всё, кроме bronze
     files = [CATALOG_DB] + sorted(
         p for p in WAREHOUSE.rglob("*")
-        if p.is_file() and p != CATALOG_DB and p.relative_to(WAREHOUSE).parts[0] not in ("bronze.db", "bronze")
+        if p.is_file() and p != CATALOG_DB and p.relative_to(WAREHOUSE).parts[0] != "bronze"
     )
     with zipfile.ZipFile(OUT, "w", zipfile.ZIP_DEFLATED) as z:
         for p in files:

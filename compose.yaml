@@ -9,5 +9,5 @@ services:
       SPARK_DRIVER_MEMORY: 5g
     volumes:
       - ./:/work
-      - ${DATA_DIR:-../../../материалы/inzhdan/data}:/data:ro
+      - ${DATA_DIR:-./data}:/data:ro
     mem_limit: 7g
