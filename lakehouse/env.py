@@ -62,7 +62,8 @@ def iceberg_parquet_files(table) -> list[str]:
     поэтому чтения списка data-файлов достаточно
     """
     tasks = list(table.scan().plan_files())
-    assert not any(task.delete_files for task in tasks), "есть delete-файлы, чтения Parquet мало"
+    if any(task.delete_files for task in tasks):
+        raise RuntimeError("есть delete-файлы, одного чтения Parquet мало")
     return [task.file.file_path for task in tasks]
 
 

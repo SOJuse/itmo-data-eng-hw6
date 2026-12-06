@@ -50,6 +50,10 @@ PARTITION = PartitionSpec(
 )
 
 
+class DataQualityError(Exception):
+    pass
+
+
 def blank_to_null(c):
     return F.when(F.trim(F.col(c)) == "", None).otherwise(F.col(c))
 
@@ -103,7 +107,8 @@ def quality(df: DataFrame, today: date, export_end: date) -> tuple[DataFrame, li
     # и сдвинет медиану, это ошибка загрузки, а не данных, поэтому пайплайн падает
     dup = df.count() - df.select("vacancy_id").distinct().count()
     note("уникальность vacancy_id", "одна вакансия - одна строка", dup, "пайплайн падает")
-    assert dup == 0, f"{dup} дублей vacancy_id"
+    if dup:
+        raise DataQualityError(f"{dup} дублей vacancy_id")
 
     # 3) дата публикации не из будущего: не позже конца выгрузки и не позже дня запуска
     # ловим перепутанные поля дат и сломанные форматы, которые дали бы пустые или чужие партиции
@@ -117,12 +122,11 @@ def quality(df: DataFrame, today: date, export_end: date) -> tuple[DataFrame, li
          df.filter(future).count(), "строка отбрасывается")
     df = df.filter(~future)
 
-    # 4) валюта зарплаты из известного списка: неизвестный код - мусор в поле или новая валюта,
-    # без курса её всё равно не пересчитать в рубли
+    # 4) валюта зарплаты из известного списка: неизвестный код - мусор в поле или сдвиг колонок
+    # на зарплату не влияет, salary_net и так считается только для RUR, поэтому только считаем
     unknown = F.col("currency").isNotNull() & ~F.col("currency").isin(KNOWN_CURRENCIES)
     note("валюта из справочника", f"currency in {KNOWN_CURRENCIES}",
-         df.filter(unknown).count(), "зарплата обнуляется")
-    df = df.withColumn("salary_net", F.when(unknown, None).otherwise(F.col("salary_net")))
+         df.filter(unknown).count(), "только подсчёт, salary_net есть только у RUR")
 
     # 5) вилка не перевёрнута, salary_from <= salary_to: перевёрнутая вилка - опечатка работодателя,
     # середина у неё всё равно разумная, поэтому только считаем
@@ -147,14 +151,16 @@ def quality(df: DataFrame, today: date, export_end: date) -> tuple[DataFrame, li
     bad = df.filter(bad_list).count()
     note("разбор навыков", "непустые, без ';', без лишних пробелов, в нижнем регистре, без повторов",
          bad, "пайплайн падает")
-    assert bad == 0, f"{bad} вакансий с неверно разобранными навыками"
+    if bad:
+        raise DataQualityError(f"{bad} вакансий с неверно разобранными навыками")
 
     # 8) навыки не потерялись: в исходной строке есть что-то кроме ';' и пробелов, а список пустой -
     # значит, разбор что-то выбросил, строка из одних разделителей законно даёт пустой список
     lost = F.col("key_skills_raw").rlike(r"[^;\s]") & (F.size("skills") == 0)
-    note("навыки не потеряны", "непустая key_skills даёт непустой список",
-         df.filter(lost).count(), "пайплайн падает")
-    assert df.filter(lost).count() == 0
+    n_lost = df.filter(lost).count()
+    note("навыки не потеряны", "непустая key_skills даёт непустой список", n_lost, "пайплайн падает")
+    if n_lost:
+        raise DataQualityError(f"{n_lost} вакансий потеряли навыки при разборе")
 
     return df, report
 

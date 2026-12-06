@@ -39,8 +39,8 @@ def main():
 
     old, new = hw3.to_pandas(), cur.to_pandas()
     m = old.merge(new, on=KEYS, suffixes=("_hw3", "_new"), how="outer", indicator=True)
-    assert (m["_merge"] == "both").all(), "набор стеков не должен меняться, меняется только правило медианы"
-    assert (m["n_vacancies_hw3"] == m["n_vacancies_new"]).all()
+    if not (m["_merge"] == "both").all() or not (m["n_vacancies_hw3"] == m["n_vacancies_new"]).all():
+        raise RuntimeError("набор стеков и частоты не должны меняться, меняется только правило медианы")
     had, has = m["median_salary_hw3"].notna(), m["median_salary_new"].notna()
     same = m[had & has]
     changed = int(((same["median_salary_hw3"] - same["median_salary_new"]).abs() > 1e-6).sum())
