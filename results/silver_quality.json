@@ -25,7 +25,7 @@
       "check": "валюта из справочника",
       "why": "currency in ['RUR', 'USD', 'EUR', 'KZT', 'BYR', 'UZS', 'KGS']",
       "bad_rows": 0,
-      "action": "зарплата обнуляется"
+      "action": "только подсчёт, salary_net есть только у RUR"
     },
     {
       "check": "вилка salary_from <= salary_to",

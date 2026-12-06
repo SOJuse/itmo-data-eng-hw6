@@ -1,12 +1,12 @@
 $ python -m lakehouse.archive
-# 2026-12-06T16:48:14+03:00
- Container dz6-spark-run-05a50ff3d7a8 Creating 
- Container dz6-spark-run-05a50ff3d7a8 Created 
+# 2026-12-06T16:57:32+03:00
+ Container dz6-spark-run-e440a5e4d660 Creating 
+ Container dz6-spark-run-e440a5e4d660 Created 
 catalog iceberg_tables:
-  bronze.vacancies: file:///work/warehouse/bronze/vacancies/metadata/00001-d75f4d09-876f-4cda-a159-4c2ce1238ceb.metadata.json
-  gold.skill_stacks: file:///work/warehouse/gold/skill_stacks/metadata/00004-2aa6a416-7fba-4b6f-9009-d99367b7e921.metadata.json
-  gold.skill_stacks_sql: file:/work/warehouse/gold/skill_stacks_sql/metadata/00000-8f93544b-61ec-44ff-95cf-820e3146f16c.metadata.json
-  silver.frontend_vacancies: file:///work/warehouse/silver/frontend_vacancies/metadata/00001-71a6ad35-2009-4256-ae8c-92a0328932da.metadata.json
+  bronze.vacancies: file:///work/warehouse/bronze/vacancies/metadata/00001-410b7663-8e66-4c55-812a-1ca21556c7c2.metadata.json
+  gold.skill_stacks: file:///work/warehouse/gold/skill_stacks/metadata/00004-45f9da35-b229-462d-aa99-4277c0c623bf.metadata.json
+  gold.skill_stacks_sql: file:/work/warehouse/gold/skill_stacks_sql/metadata/00000-1ba00c23-79f1-4ded-9671-11bfb440e3ac.metadata.json
+  silver.frontend_vacancies: file:///work/warehouse/silver/frontend_vacancies/metadata/00001-36838e7f-42d7-41c9-a3d9-cf3f88285747.metadata.json
 archive/lakehouse_silver_gold.zip: 58 files, 11.6 MiB
   gold/skill_stacks/data: 2 files
   gold/skill_stacks/metadata: 11 files

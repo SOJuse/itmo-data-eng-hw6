@@ -1,8 +1,8 @@
 $ python -m lakehouse.reconcile
-# 2026-12-06T16:47:27+03:00
- Container dz6-spark-run-5171b702cba1 Creating 
- Container dz6-spark-run-5171b702cba1 Created 
-gold.skill_stacks @ 'hw3' = snapshot 7405680153090364346
+# 2026-12-06T16:56:43+03:00
+ Container dz6-spark-run-f26c0b42a03c Creating 
+ Container dz6-spark-run-f26c0b42a03c Created 
+gold.skill_stacks @ 'hw3' = snapshot 1685518693533203257
 
 k=1: spark 1570 stacks, hw3 1570 stacks, only spark 0, only hw3 0, differing n 0, n_salary 0, median 0
 top-10 k=1:

@@ -1,7 +1,7 @@
 $ python -m lakehouse.hw3_reference
-# 2026-12-06T16:47:02+03:00
- Container dz6-spark-run-f1816e5d8f2e Creating 
- Container dz6-spark-run-f1816e5d8f2e Created 
+# 2026-12-06T16:56:18+03:00
+ Container dz6-spark-run-311db8a0e6d5 Creating 
+ Container dz6-spark-run-311db8a0e6d5 Created 
 duckdb 2.0.1: variant vacancies 6707, with skills 5044, with salary (RUR, net, 15k-1M) 2594
 k=1: 1570 stacks, sum n = 33688
      stack  n_vacancies  n_salary  median_n30
@@ -39,4 +39,4 @@ javascript + react + typescript         1046       372    150000.0
      react + redux + typescript          546       212    150000.0
  html + javascript + typescript          504       224    140000.0
        git + html5 + javascript          484       292    114050.0
-done in 3.9 s
+done in 4.2 s

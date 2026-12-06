@@ -1,11 +1,11 @@
 $ python -m lakehouse.bronze
-# 2026-12-06T16:46:30+03:00
- Container dz6-spark-run-376015b6329e Creating 
- Container dz6-spark-run-376015b6329e Created 
-csv: /data/it_vacancies_2024.csv, 229388 rows, 23 columns, 823 MiB in memory, read 4.1 s
-appended to bronze.vacancies in 3.7 s
+# 2026-12-06T16:55:46+03:00
+ Container dz6-spark-run-a17df69ef88e Creating 
+ Container dz6-spark-run-a17df69ef88e Created 
+csv: /data/it_vacancies_2024.csv, 229388 rows, 23 columns, 823 MiB in memory, read 5.5 s
+appended to bronze.vacancies in 3.3 s
 table location: file:///work/warehouse/bronze/vacancies
-snapshot 4968971344458068220: {'added-files-size': '208112572', 'added-data-files': '2', 'added-records': '229388', 'total-data-files': '2', 'total-delete-files': '0', 'total-records': '229388', 'total-files-size': '208112572', 'total-position-deletes': '0', 'total-equality-deletes': '0'}
+snapshot 5165344574491921366: {'added-files-size': '208112572', 'added-data-files': '2', 'added-records': '229388', 'total-data-files': '2', 'total-delete-files': '0', 'total-records': '229388', 'total-files-size': '208112572', 'total-position-deletes': '0', 'total-equality-deletes': '0'}
 schema:
    1 source           string
    2 vacancy_id       string
@@ -31,4 +31,5 @@ schema:
   22 description      string
   23 url              string
 data files: 2, formats: ['PARQUET'], 198 MiB on disk
-done in 9.0 s
+parquet codec: ['ZSTD'], row groups in first file: 1
+done in 9.9 s

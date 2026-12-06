@@ -1,11 +1,11 @@
 $ python -m lakehouse.silver
-# 2026-12-06T16:46:42+03:00
- Container dz6-spark-run-0d7875e07f50 Creating 
- Container dz6-spark-run-0d7875e07f50 Created 
-bronze snapshot 4968971344458068220, 2 parquet files
+# 2026-12-06T16:55:59+03:00
+ Container dz6-spark-run-581f6ba49971 Creating 
+ Container dz6-spark-run-581f6ba49971 Created 
+bronze snapshot 5165344574491921366, 2 parquet files
 Setting default log level to "WARN".
 To adjust logging level use sc.setLogLevel(newLevel). For SparkR, use setLogLevel(newLevel).
-26/12/06 13:46:47 WARN NativeCodeLoader: Unable to load native-hadoop library for your platform... using builtin-java classes where applicable
+26/12/06 13:56:05 WARN NativeCodeLoader: Unable to load native-hadoop library for your platform... using builtin-java classes where applicable
 bronze rows: 229388
 variant rows: 6707
 export window ends 2024-09-15
@@ -14,7 +14,7 @@ all IT vacancies with published_at > snapshot_date: 22644, 1-22 days later, late
 [OK ] уникальность vacancy_id: 0 - пайплайн падает
 [INFO] published_at > snapshot_date (повторная публикация): 589
 [OK ] дата публикации не из будущего: 0 - строка отбрасывается
-[OK ] валюта из справочника: 0 - зарплата обнуляется
+[OK ] валюта из справочника: 0 - только подсчёт, salary_net есть только у RUR
 [OK ] вилка salary_from <= salary_to: 0 - только подсчёт, середина вилки остаётся
 [FIX] зарплата 15 тыс - 1 млн на руки: 6 - зарплата обнуляется, вакансия остаётся для частот
 [OK ] разбор навыков: 0 - пайплайн падает
@@ -50,4 +50,4 @@ silver.frontend_vacancies: spec [
              654           709           1
              655          1368           1
              656           916           1
-done in 16.0 s
+done in 15.0 s
