@@ -71,12 +71,12 @@ parquet codec: ['ZSTD'], row groups in first file: 1</pre>
 <h2>2. Silver</h2>
 <h3>Шаги в PySpark</h3>
 <ol>
-<li><b>Отбор варианта</b> (<code>variant.py</code>) - те же правила, что в ДЗ3: роль «Программист, разработчик» и в названии frontend в любом написании, либо React/Vue/Angular без признаков мобильной, fullstack или бэкенд-вакансии<br>Регулярки перенесены в Java-синтаксис Spark <code>rlike</code>: граница слова <code>\b</code> заменена на явные <code>(?&lt;![A-Za-z0-9_])</code> и <code>(?![A-Za-z0-9_])</code>, а пробельные символы перечислены явно, иначе Java 17 и Python по-разному понимали бы <code>\b</code> и <code>\s</code> рядом с кириллицей</li>
-<li><b>Типы</b>: пустые строки → NULL, <code>vacancy_id</code> и <code>employer_id</code> → bigint, <code>published_at</code> и <code>snapshot_date</code> → date, вилка → double, <code>gross</code> → boolean</li>
-<li><b>Навыки</b>: <code>key_skills</code> режется по <code>;</code>, пробельные символы схлопываются, края обрезаются, нижний регистр, пустые и повторы убираются, список сортируется - как в ДЗ3<br>Сортировка нужна gold: в отсортированном списке пары и тройки берутся только в порядке a &lt; b &lt; c, каждая один раз</li>
-<li><b>Зарплата «на руки»</b> (<code>salary_net</code>): середина вилки или известная граница, при <code>gross = true</code> умножается на 0.87 (НДФЛ 13 %), считается только для рублей - курсов на дату вакансии в данных нет<br>Правило то же, что в ДЗ3</li>
-<li><b>Проверки качества</b> - таблица ниже</li>
-<li><b>Запись</b>: <code>silver.frontend_vacancies</code>, 22 колонки (исходная строка навыков тоже сохранена, чтобы проверка 8 и разбор спорных случаев не требовали bronze), партиционирование Iceberg <code>month(published_at)</code></li>
+<li>отбор варианта (<code>variant.py</code>): те же правила, что в ДЗ3: роль «Программист, разработчик» и в названии frontend в любом написании, либо React/Vue/Angular без признаков мобильной, fullstack или бэкенд-вакансии<br>Регулярки перенесены в Java-синтаксис Spark <code>rlike</code>: граница слова <code>\b</code> заменена на явные <code>(?&lt;![A-Za-z0-9_])</code> и <code>(?![A-Za-z0-9_])</code>, а пробельные символы перечислены явно, иначе Java 17 и Python по-разному понимали бы <code>\b</code> и <code>\s</code> рядом с кириллицей</li>
+<li>типы: пустые строки → NULL, <code>vacancy_id</code> и <code>employer_id</code> → bigint, <code>published_at</code> и <code>snapshot_date</code> → date, вилка → double, <code>gross</code> → boolean</li>
+<li>навыки: <code>key_skills</code> режется по <code>;</code>, пробельные символы схлопываются, края обрезаются, нижний регистр, пустые и повторы убираются, список сортируется - как в ДЗ3<br>Сортировка нужна gold: в отсортированном списке пары и тройки берутся только в порядке a &lt; b &lt; c, каждая один раз</li>
+<li>зарплата «на руки» (<code>salary_net</code>): середина вилки или известная граница, при <code>gross = true</code> умножается на 0.87 (НДФЛ 13 %), считается только для рублей - курсов на дату вакансии в данных нет<br>Правило то же, что в ДЗ3</li>
+<li>проверки качества - таблица ниже</li>
+<li>запись: <code>silver.frontend_vacancies</code>, 22 колонки (исходная строка навыков тоже сохранена, чтобы проверка 8 и разбор спорных случаев не требовали bronze), партиционирование Iceberg <code>month(published_at)</code></li>
 </ol>
 
 <h3>Проверки качества</h3>
@@ -153,8 +153,8 @@ gold.skill_stacks: snapshot 1685518693533203257 (append, 196928 records), tag 'h
 <p>Числа стеков и суммы частот те же, что в ДЗ3: 1 570 / 33 688, 24 448 / 132 706, 170 910 / 434 863 (<code>dz3/logs/03_duckdb.log</code>)<br>Версии присвоена метка Iceberg <code>hw3</code> (<code>manage_snapshots().create_tag</code>)</p>
 
 <h2 class="pb">4. Сверка с ДЗ3</h2>
-<p>Код и журналы ДЗ3: &lt;ссылка на репо ДЗ3&gt;, пути <code>dz3/...</code> ниже и в разделе 3 - файлы из этого репозитория</p>
-<p>Эталон - <code>lakehouse/hw3_reference.py</code>: SQL отбора варианта, разбора навыков и зарплаты из <code>dz3/hhmr/duck.py</code> и <code>dz3/hhmr/analysis.py</code> на DuckDB 2.0.1 той же версии, что в ДЗ3, по тому же CSV. Частоты считаются как <code>skills_k1 / pairs_k2 / triples_k3</code>, медианы - как <code>med1 / med2 / med3</code><br><code>reconcile.py</code> читает версию <code>hw3</code> по метке и сравнивает с эталоном <b>все</b> стеки, а не только топ-10</p>
+<p>Код и журналы ДЗ3: <a href="https://github.com/SOJuse/itmo-data-eng-hw3">github.com/SOJuse/itmo-data-eng-hw3</a>, пути <code>dz3/...</code> ниже и в разделе 3 - файлы из этого репозитория</p>
+<p>Эталон - <code>lakehouse/hw3_reference.py</code>: SQL отбора варианта, разбора навыков и зарплаты из <code>dz3/hhmr/duck.py</code> и <code>dz3/hhmr/analysis.py</code> на DuckDB 2.0.1 той же версии, что в ДЗ3, по тому же CSV<br>частоты считаются как <code>skills_k1 / pairs_k2 / triples_k3</code>, медианы - как <code>med1 / med2 / med3</code><br><code>reconcile.py</code> читает версию <code>hw3</code> по метке и сравнивает с эталоном все стеки, не только топ-10</p>
 <pre>$ python -m lakehouse.hw3_reference
 # 2026-12-06T16:56:18+03:00
 ...
@@ -216,7 +216,7 @@ reconcile: all stacks match hw3</pre>
 <tr><td>git + html5 + javascript</td><td class="n">484</td><td class="n">484</td><td class="n">114 050</td><td class="n">114 050</td></tr>
 </table>
 <p>Частоты топ-10 совпадают и с журналом самого ДЗ3 (<code>dz3/logs/03_duckdb.log</code>), а медианы - с отчётом ДЗ3 там, где они там напечатаны: react 149 820, javascript 130 000, git 121 800, html 107 500, css 105 000, css3 113 100 (<code>dz3/logs/07_analysis.log</code>)</p>
-<p><b>Расхождений нет</b>, и это ожидаемо: отбор варианта, разбор навыков, пересчёт зарплаты и её границы повторяют ДЗ3, а медиана в обоих случаях точная<br>Расхождения могли быть в трёх местах, и каждое закрыто явно:</p>
+<p>Расхождений нет, так и должно быть: отбор варианта, разбор навыков, пересчёт зарплаты и её границы повторяют ДЗ3, а медиана в обоих случаях точная<br>Расхождения могли быть в трёх местах, и каждое закрыто явно:</p>
 <ul>
 <li>граница слова в регулярках - в Java 17 <code>\b</code> учитывает кириллицу, в ДЗ3 она была по ASCII, поэтому граница записана явно</li>
 <li>медиана - <code>percentile_approx</code> дал бы приближённые значения, взят точный <code>percentile</code></li>
@@ -296,17 +296,17 @@ current:
                       ci/cd           70        19       230000.0
                  websockets           56        13       230000.0
 web application development           25        14       207500.0</pre>
-<p>Что даёт новый порог: в витрину попали заметные стеки с 10-29 зарплатами - ci/cd, http, ssr, pinia, vue3, пары angular + react и graphql + react<br>Цена - шум: топ навыков по медиане в новой версии открывает «коммуникабельность» с 10 зарплатами и медианой 304 500, это случайность маленькой выборки, а не премия за навык<br>Для отчётов по зарплатам я бы оставил 30, а 10 - для поиска кандидатов, которые потом проверяются на большей выборке</p>
+<p>Что даёт новый порог: в витрину попали заметные стеки с 10-29 зарплатами - ci/cd, http, ssr, pinia, vue3, пары angular + react и graphql + react<br>Цена - шум: топ навыков по медиане в новой версии открывает «коммуникабельность» с 10 зарплатами и медианой 304 500, видимо, это просто случайность маленькой выборки<br>Для отчётов по зарплатам я бы оставил 30, а 10 - для поиска кандидатов, которые потом проверяются на большей выборке</p>
 
 <h2 class="pb">6. Усложнение: работа с таблицами напрямую из Spark SQL</h2>
 <h3>Почему это</h3>
-<p>В базовом варианте Spark только считает, а с таблицами работает PyIceberg: Spark читает Parquet по списку файлов и не видит метаданных, снапшотов и меток<br>Хотелось, чтобы тот же самый lakehouse был доступен из Spark как обычные таблицы - так с Iceberg работают в проде, и это проверяет, что каталог действительно общий, а не привязан к одной библиотеке<br>S3 и Kubernetes я уже делал в ДЗ2 и ДЗ5, а здесь интереснее было разобраться с самим форматом</p>
+<p>В базовом варианте Spark только считает, а с таблицами работает PyIceberg: Spark читает Parquet по списку файлов и не видит метаданных, снапшотов и меток<br>Хотел, чтобы те же таблицы были доступны из Spark как обычные, в проде с Iceberg работают так<br>заодно это проверяет, что каталог общий для обеих библиотек<br>S3 и Kubernetes я уже делал в ДЗ2 и ДЗ5, а здесь интереснее было разобраться с самим форматом</p>
 <h3>Что сделано (<code>lakehouse/sql_spark.py</code>)</h3>
 <ul>
-<li>в Spark подключён каталог Iceberg <code>lake</code> типа <code>JdbcCatalog</code> поверх <b>того же файла</b> <code>catalog.db</code>: таблица <code>iceberg_tables</code>, которую создал PyIceberg, по схеме совпадает с той, что ждёт JdbcCatalog<br>Нужны два jar - <code>iceberg-spark-runtime-3.5_2.12-1.10.2</code> и драйвер <code>sqlite-jdbc</code>, они кладутся в образ при сборке</li>
+<li>в Spark подключён каталог Iceberg <code>lake</code> типа <code>JdbcCatalog</code> поверх того же файла <code>catalog.db</code>: таблица <code>iceberg_tables</code>, которую создал PyIceberg, по схеме совпадает с той, что ждёт JdbcCatalog<br>Нужны два jar - <code>iceberg-spark-runtime-3.5_2.12-1.10.2</code> и драйвер <code>sqlite-jdbc</code>, они кладутся в образ при сборке</li>
 <li>из Spark SQL прочитаны все три слоя, метаданные партиций silver, снапшоты и метки gold</li>
 <li>time travel по метке: <code>SELECT ... FROM lake.gold.skill_stacks VERSION AS OF 'hw3'</code> и соединение старой версии с текущей в одном запросе</li>
-<li>витрина пересчитана заново <b>чистым Spark SQL</b> из <code>lake.silver.frontend_vacancies</code> (<code>LATERAL VIEW posexplode</code>, самосоединения, <code>percentile</code>) и сравнена с таблицей, которую записал PyIceberg: <code>exceptAll</code> в обе стороны - 0 строк</li>
+<li>витрина пересчитана заново чистым Spark SQL из <code>lake.silver.frontend_vacancies</code> (<code>LATERAL VIEW posexplode</code>, самосоединения, <code>percentile</code>) и сравнена с таблицей, которую записал PyIceberg: <code>exceptAll</code> в обе стороны - 0 строк</li>
 <li>обратное направление: Spark SQL создал таблицу <code>lake.gold.skill_stacks_sql</code> (<code>CREATE TABLE ... USING iceberg AS SELECT</code>), PyIceberg прочитал её из того же каталога</li>
 </ul>
 <pre>$ python -m lakehouse.sql_spark
